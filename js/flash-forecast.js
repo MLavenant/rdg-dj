@@ -1108,10 +1108,10 @@ function _vipRenderPerfSummary(d){
        + '<td class="l"><span class="vip-py-tag">2025</span> <b>Total</b></td>'
        + '<td class="vip-cost">'+$kv(pyT.fee)+'</td>'
        + '<td>'+$kv(pyT.bs)+'</td>'
-       + '<td style="'+_TARGET_BG+'">'+$kv(pyT.min)+'</td>'
+       + '<td>'+$kv(pyT.min)+'</td>'
        + '<td>'+_vipVarPlain(pyT.bs-pyT.min)+'</td>'
        + '<td>'+_fmtROI(pyT.bs, pyT.fee)+'</td>'
-       + '<td style="'+_TARGET_BG+'">'+_fmtROI(pyT.min, pyT.fee)+'</td>'
+       + '<td>'+_fmtROI(pyT.min, pyT.fee)+'</td>'
        + '<td>\u2014</td><td>\u2014</td><td>\u2014</td>'
        + '</tr>';
   }
