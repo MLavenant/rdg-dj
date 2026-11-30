@@ -6,7 +6,25 @@ function flashPyBits(venue, date){
   var bs=f.py_bs_a!=null && isFinite(+f.py_bs_a) ? +f.py_bs_a : null;
   var roi=f.py_roi_a!=null && isFinite(+f.py_roi_a) ? +f.py_roi_a : null;
   if(roi==null && fee>0 && bs!=null) roi=bs/fee;
-  return {dj:f.py_dj, fee:fee, roi:roi, bs:bs};
+  var roiT=f.py_roi_t!=null && isFinite(+f.py_roi_t) ? +f.py_roi_t : null;
+  var bsT=f.py_bs_m!=null && isFinite(+f.py_bs_m) ? +f.py_bs_m : null;
+  return {dj:f.py_dj, fee:fee, roi:roi, bs:bs, roiT:roiT, bsT:bsT};
+}
+/* Grey 2025 line, full width under each MTD show. Same idea as the week's Performance Summary rows. */
+function flashPyLine(py, pyY, row){
+  var tag='<span class="flash-py-yr">'+pyY+'</span>';
+  if(!py){
+    return '<tr class="flash-py-line"><td class="l">'+tag+'</td><td class="l" colspan="6">no show on this date</td></tr>';
+  }
+  var gap=(row&&row.bs!=null&&py.bs!=null&&typeof mrVar==='function')?mrVar(row.bs, py.bs, false):null;
+  var rn=function(v){ return (typeof rx==='function'&&v!=null)?rx(v):'\u2014'; };
+  return '<tr class="flash-py-line"><td class="l">'+tag+'</td>'
+    +'<td class="l"><b>'+_escHtml(py.dj)+'</b></td>'
+    +'<td>'+(py.fee!=null?mrMoney(py.fee):'\u2014')+'</td>'
+    +'<td>'+rn(py.roi)+'</td>'
+    +'<td>'+rn(py.roiT)+'</td>'
+    +'<td>'+(py.bs!=null?mrMoney(py.bs)+flashGapMark(gap):'\u2014')+'</td>'
+    +'<td>'+(py.bsT!=null?mrMoney(py.bsT):'\u2014')+'</td></tr>';
 }
 /* Grey prior-year line. yr adds a "2025"-style tag so last year is never mistaken for this year. */
 function flashPyEm(text, yr){
@@ -78,12 +96,13 @@ function flashDetailPage(p, meta){
     var py=flashPyBits(p.venue, row.d);
     h+='<tr'+(tone?' class="'+tone+'"':'')+'>'
       +'<td class="l"><b>'+_escHtml(typeof mrDayLabel==='function'?mrDayLabel(row.d):row.d)+'</b></td>'
-      +'<td class="l flash-now"><b>'+_escHtml(row.dj)+'</b>'+(py&&py.dj?flashPyEm(_escHtml(py.dj), pyY):'')+'</td>'
-      +flashUnder(mrMoney(row.fee), py&&py.fee!=null?mrMoney(py.fee):'', undefined, undefined, undefined, pyY)
-      +flashUnder((typeof rx==='function'?rx(row.roiA):'\u2014'), py&&py.roi!=null?(typeof rx==='function'?rx(py.roi):''):'', undefined, undefined, undefined, pyY)
+      +'<td class="l flash-now"><b>'+_escHtml(row.dj)+'</b></td>'
+      +'<td class="flash-now"><b>'+mrMoney(row.fee)+'</b></td>'
+      +'<td class="flash-now"><b>'+(typeof rx==='function'?rx(row.roiA):'\u2014')+'</b></td>'
       +'<td class="flash-tgt">'+(typeof rx==='function'?rx(row.roiT):'\u2014')+'</td>'
-      +flashUnder(mrMoney(row.bs), py&&py.bs!=null?mrMoney(py.bs):'', row.bs, py&&py.bs, 'over', pyY)
-      +'<td class="flash-tgt">'+mrMoney(row.bsT)+'</td></tr>';
+      +'<td class="flash-now"><b>'+mrMoney(row.bs)+'</b></td>'
+      +'<td class="flash-tgt">'+mrMoney(row.bsT)+'</td></tr>'
+      +flashPyLine(py, pyY, row);
   });
   h+='</tbody></table></div></div>';
   return h;
@@ -1006,7 +1025,7 @@ function _vipPyPerfRow(venue, dateStr){
   var pyVar=(pyBs!=null && pyMin!=null)?pyBs-pyMin:null;
   var pyRoi=py.py_roi_a!=null?py.py_roi_a:((pyFee>0&&pyBs!=null)?pyBs/pyFee:null);
   return '<tr class="vip-py-row">'
-    + '<td class="l"><span class="vip-py-tag">2025</span> <b>'+_escHtml(py.py_dj)+'</b><br><span class="vip-py-sub">last year, same date</span></td>'
+    + '<td class="l"><span class="vip-py-tag">2025</span> <b>'+_escHtml(py.py_dj)+'</b></td>'
     + '<td>'+$kv(pyFee)+'</td>'
     + '<td>'+$kv(pyBs)+'</td>'
     + '<td>'+$kv(pyMin)+'</td>'
@@ -1074,6 +1093,28 @@ function _vipRenderPerfSummary(d){
      + '<td style="'+_TARGET_BG+'">'+(totBudget||'\u2014')+'</td>'
      + '<td>'+$kv(totAvg)+'</td>'
      + '</tr>';
+  /* Total 2025: last year's shows on the same dates, summed the same way as the 2026 total. */
+  var pyT={n:0, fee:0, bs:0, min:0};
+  d.shows.forEach(function(sh){
+    var py=(typeof resolvePyFields==='function' && sh.date)?resolvePyFields(d.venue, sh.date):null;
+    if(!py || !py.py_dj) return;
+    pyT.n++;
+    if(py.py_fee!=null && isFinite(+py.py_fee)) pyT.fee+=+py.py_fee;
+    if(py.py_bs_a!=null && isFinite(+py.py_bs_a)) pyT.bs+=+py.py_bs_a;
+    if(py.py_bs_m!=null && isFinite(+py.py_bs_m)) pyT.min+=+py.py_bs_m;
+  });
+  if(pyT.n){
+    h += '<tr class="vip-py-row vip-py-total">'
+       + '<td class="l"><span class="vip-py-tag">2025</span> <b>Total</b></td>'
+       + '<td class="vip-cost">'+$kv(pyT.fee)+'</td>'
+       + '<td>'+$kv(pyT.bs)+'</td>'
+       + '<td style="'+_TARGET_BG+'">'+$kv(pyT.min)+'</td>'
+       + '<td>'+_vipVarPlain(pyT.bs-pyT.min)+'</td>'
+       + '<td>'+_fmtROI(pyT.bs, pyT.fee)+'</td>'
+       + '<td style="'+_TARGET_BG+'">'+_fmtROI(pyT.min, pyT.fee)+'</td>'
+       + '<td>\u2014</td><td>\u2014</td><td>\u2014</td>'
+       + '</tr>';
+  }
   h += '</tbody></table></div></div>';
   return h;
 }

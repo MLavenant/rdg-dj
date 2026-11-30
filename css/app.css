@@ -852,6 +852,18 @@ body.mobile-mode .bsl-day-grid,body.mobile-mode .bsl-venue-grid,body.mobile-mode
 .vip-past-tbl tr.vip-py-row .vip-py-sub{font-size:9px;font-weight:600;color:#94a3b8}
 .vip-past-tbl tr.vip-py-row td{border-top:0}
 .vip-past-tbl tr:has(+ tr.vip-py-row) td{border-bottom:0}
+/* 2025 band sits slightly inside the 2026 row width, so last year reads as its own line. */
+.vip-past-tbl tr.vip-py-row td:first-child,
+#vipBody > .vip-print-page .vip-past-tbl tr.vip-py-row td:first-child{padding-left:20px;background-clip:content-box}
+.vip-past-tbl tr.vip-py-row td:last-child,
+#vipBody > .vip-print-page .vip-past-tbl tr.vip-py-row td:last-child{padding-right:20px;background-clip:content-box}
+.vip-past-tbl tr.vip-py-total td{font-weight:800;color:#475569}
+/* MTD detail: one full-width grey 2025 line under each show, inset like the week rows. */
+.flash-show tr.flash-py-line td{background:#eef1f5;color:#64748b;font-weight:650;font-size:11px;border-top:0;padding-top:4px;padding-bottom:4px}
+.flash-show tr:has(+ tr.flash-py-line) td{border-bottom:0}
+.flash-show tr.flash-py-line td:first-child{padding-left:18px;background-clip:content-box}
+.flash-show tr.flash-py-line td:last-child{padding-right:18px;background-clip:content-box}
+.flash-show tr.flash-py-line .flash-py-yr{margin-right:4px}
 .flash-plan-sum,.flash-plan-shows{width:100%;border-collapse:collapse;margin:0 0 8px}
 .flash-plan .flash-chart,.flash-plan .flash-chart-row,.flash-plan .flash-plan-shows,.flash-plan .bp-deck-sec{width:100%;max-width:none;box-sizing:border-box}
 .flash-plan .flash-chart{margin:0}
