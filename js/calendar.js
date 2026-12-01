@@ -4025,11 +4025,12 @@ function _buildForecastFlashEml(opts){
 function prepareForecastFlashEmail(){
   var btn=document.getElementById('fcastEmailBtn');
   if(btn){ btn.disabled=true; btn.textContent='Preparing email…'; }
-  _buildForecastFlashEmailPack({}).then(function(pack){
+  var pm=(_fcastMode==='pm');
+  _buildForecastFlashEmailPack({mode:pm?'pm':'am'}).then(function(pack){
     var eml=_buildForecastFlashEml({
       to:pack.to,
       cc:pack.cc,
-      subject:pack.subject,
+      subject:(pack.subjectPrefix||'')+pack.subject,
       htmlBody:pack.htmlBody,
       inlines:pack.results.map(function(r){
         return {cid:r.cid, filename:r.short+'-snap.jpg', contentType:'image/jpeg', base64:r.snapB64};
@@ -4038,12 +4039,12 @@ function prepareForecastFlashEmail(){
         return {filename:r.pdfName, contentType:'application/pdf', base64:r.pdfB64};
       })
     });
-    _openBlobInApp(eml, 'DJ-Booking-Performance-Flash-W'+pack.weekNum+'.eml');
-    if(btn){ btn.disabled=false; btn.textContent='Send all emails'; }
+    _openBlobInApp(eml, (pm?'DJ-Booking-Performance-UPDATE2-W':'DJ-Booking-Performance-Flash-W')+pack.weekNum+'.eml');
+    if(btn){ btn.disabled=false; _fcastSyncModeUI(); }
   }).catch(function(err){
     console.warn('Forecast email prepare failed', err);
     document.body.classList.remove('printing-forecast');
-    if(btn){ btn.disabled=false; btn.textContent='Send all emails'; }
+    if(btn){ btn.disabled=false; _fcastSyncModeUI(); }
     alert('Could not prepare the email. '+(err&&err.message?err.message:'Check your network and try again.'));
   });
 }
@@ -4054,8 +4055,10 @@ function prepareForecastFlashEmail(){
  */
 function _buildForecastFlashEmailPack(opts){
   opts=opts||{};
+  var pm=(opts.mode==='pm');
   var venues=['Casa Neos Beach Club','MILA Lounge','Casa Neos Lounge'];
-  var prevView=curView, prevV=curV;
+  var prevView=curView, prevV=curV, prevMode=_fcastMode;
+  _fcastMode=pm?'pm':'am';
   var weekKey=getISOWeek(new Date());
   var weekNum=(String(weekKey).match(/W(\d+)/)||[])[1]||'';
   var todayLabel=(function(){
@@ -4067,6 +4070,7 @@ function _buildForecastFlashEmailPack(opts){
   var ccList=(opts.cc!=null) ? opts.cc.slice() : _FCAST_EMAIL_CC.slice();
 
   function restore(){
+    _fcastMode=prevMode;
     curV=prevV;
     if(typeof buildVenTabs==='function') buildVenTabs();
     if(typeof buildSidebar==='function') buildSidebar();
@@ -4087,11 +4091,29 @@ function _buildForecastFlashEmailPack(opts){
         renderForecast();
         document.body.classList.add('printing-forecast');
         var el=document.getElementById('view-forecast');
+        var width=Math.max(1200,Math.ceil(el.getBoundingClientRect().width||0));
+        var capOpts={scale:1.35};
+        if(pm){
+          var pg=el&&el.querySelector('.fcast-pm-page');
+          if(!pg) throw new Error('Afternoon forecast section missing for '+venue);
+          return _captureDomToCanvas(pg,width,capOpts).then(function(cp){
+            document.body.classList.remove('printing-forecast');
+            var snapJpegPm=cp.toDataURL('image/jpeg',0.85);
+            var shortPm=_fcastVenueShortFile(venue);
+            var pdfNamePm='RDG-Afternoon-Forecast-'+shortPm+'-W'+weekNum+'.pdf';
+            return _pdfFromCanvases([cp], pdfNamePm, true, 0.82).then(function(pdfBlob){
+              return _blobToBase64(pdfBlob).then(function(pdfB64){
+                results.push({
+                  venue:venue, short:shortPm, pdfName:pdfNamePm, pdfB64:pdfB64,
+                  snapB64:snapJpegPm.split(',')[1]||'', cid:'snap'+vi+'@rdg'
+                });
+              });
+            });
+          });
+        }
         var p1=el&&el.querySelector('.fcast-print-page1');
         var p2=el&&el.querySelector('.fcast-print-page2');
         if(!p1||!p2) throw new Error('Forecast sections missing for '+venue);
-        var width=Math.max(1200,Math.ceil(el.getBoundingClientRect().width||0));
-        var capOpts={scale:1.35};
         return _captureDomToCanvas(p1,width,capOpts).then(function(c1){
           return _captureDomToCanvas(p2,width,capOpts).then(function(c2){
             document.body.classList.remove('printing-forecast');
@@ -4110,7 +4132,7 @@ function _buildForecastFlashEmailPack(opts){
         });
       });
     });
-    chain=chain.then(function(){
+    if(!pm) chain=chain.then(function(){
       document.body.classList.remove('printing-forecast');
       var page=document.querySelector('#view-forecast .fcast-basel-snap .bsl-print-page');
       if(!page) return;
@@ -4132,16 +4154,25 @@ function _buildForecastFlashEmailPack(opts){
       document.body.classList.remove('printing-forecast');
       var html='<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1c1c1e;line-height:1.5">';
       html+='<p>Hi team,</p>';
-      html+='<p>Please find below our booking performance as of <b>'+todayLabel+'</b>.</p>';
+      if(pm){
+        html+='<p>Here is our afternoon booking performance as of <b>'+todayLabel+'</b>, one view per location with every day, compared with this morning and yesterday.</p>';
+      } else {
+        html+='<p>Please find below our booking performance as of <b>'+todayLabel+'</b>.</p>';
+      }
       results.forEach(function(r){
         html+='<div style="margin:18px 0 8px;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#48484a">'+r.venue+'</div>';
-        html+='<img src="cid:'+r.cid+'" alt="'+r.venue+' booking performance" style="max-width:100%;border:1px solid #e5e5ea;border-radius:8px;display:block"/>';
+        html+='<img src="cid:'+r.cid+'" alt="'+r.venue+(pm?' afternoon forecast':' booking performance')+'" style="max-width:100%;border:1px solid #e5e5ea;border-radius:8px;display:block"/>';
       });
-      html+='<p style="margin-top:18px;font-size:12px;color:#8e8e93">PDFs attached for each location (page 1 = Actual vs Target + Details; page 2 = Pick up pace). The BASEL Tracker is one screenshot after all locations.</p>';
+      if(pm){
+        html+='<p style="margin-top:18px;font-size:12px;color:#8e8e93">PDF attached for each location. The full morning forecast (Actual vs Target, Details, Pick up pace and BASEL Tracker) goes out at 9 AM.</p>';
+      } else {
+        html+='<p style="margin-top:18px;font-size:12px;color:#8e8e93">PDFs attached for each location (page 1 = Actual vs Target + Details, each with vs yesterday; page 2 = Pick up pace). The BASEL Tracker is one screenshot after all locations.</p>';
+      }
       html+='</div>';
       restore();
       return {
-        subject:subject, weekNum:weekNum, todayLabel:todayLabel,
+        subject:subject, subjectPrefix:(pm?'UPDATE #2 : ':''), mode:(pm?'pm':'am'),
+        weekNum:weekNum, todayLabel:todayLabel,
         to:toList, cc:ccList, htmlBody:html, results:results
       };
     });
@@ -4152,6 +4183,10 @@ function _buildForecastFlashEmailPack(opts){
   });
 }
 window._buildForecastFlashEmailPack = _buildForecastFlashEmailPack;
+window._buildForecastAfternoonPack = function(opts){
+  return _buildForecastFlashEmailPack(Object.assign({}, opts||{}, {mode:'pm'}));
+};
+window.setFcastMode = setFcastMode;
 window._buildForecastFlashEml = _buildForecastFlashEml;
 
 var _VIP_EMAIL_TO = [
@@ -4681,17 +4716,22 @@ function _fcastDetailsTableHtml(events, venueShort){
     + '<th>ROI</th>'
     + '<th style="background:#dcfce7;color:#166534">Actual</th>'
     + '<th style="background:#FFF2CC;color:#7D5A00">Target</th>'
+    + '<th style="background:#eef2ff;color:#3730a3">Yesterday</th>'
+    + '<th style="background:#eef2ff;color:#3730a3">vs Yesterday</th>'
     + '<th># Table Left</th>'
     + '<th>Potential $ Upside</th>'
     + '<th>$ Ticket Sold</th>'
     + '<th>% Completion</th>'
     + '</tr></thead><tbody>';
   if(!rows.length){
-    h += '<tr><td colspan="10" style="padding:14px;color:var(--ink3)">No upcoming shows</td></tr>';
+    h += '<tr><td colspan="12" style="padding:14px;color:var(--ink3)">No upcoming shows</td></tr>';
   }
   rows.forEach(function(e){
     _fcastEnrich(e, true);
     var fee = e.djCost || 0;
+    var dltY = _fcastDayDelta(e.venue, e.date, e.totalRevenue||0, e.bookedTables||0);
+    var yPrev = _fcastSnapsFor(e, dltY).prev;
+    var yDelta = _fcastFmtDelta(yPrev!=null ? (e.totalRevenue||0) - yPrev : null);
     var act = e.totalRevenue || 0;
     var tgt = e.bsTarget || (function(){ var r=venueRoiLookup(e.venue,e.date,fee); return r?r.bsTarget:0; })() || 0;
     var roi = e.roiTarget || (fee>0 && tgt>0 ? Math.round((tgt/fee)*10)/10 : (fee>0 && act>0 ? Math.round((act/fee)*10)/10 : 0));
@@ -4716,6 +4756,8 @@ function _fcastDetailsTableHtml(events, venueShort){
     h += '<td>'+(roi||0)+'</td>';
     h += '<td style="background:#dcfce7;font-weight:700">'+(act?('$'+act.toLocaleString()):'')+'</td>';
     h += '<td style="background:#FFF2CC;font-weight:700">'+(tgt?('$'+tgt.toLocaleString()):'')+'</td>';
+    h += '<td style="background:#f5f7ff;color:#475569">'+_fcastFmtMoney(yPrev)+'</td>';
+    h += '<td style="background:#f5f7ff;font-weight:800;color:'+yDelta.c+'">'+yDelta.s+'</td>';
     h += '<td>'+(tablesLeft!=null?tablesLeft:'')+'</td>';
     h += '<td>'+(upside?('$'+upside.toLocaleString()):'')+'</td>';
     h += '<td></td>';
@@ -4733,6 +4775,193 @@ function _fcastPickupPct(dlt, tgt){
     return 0;
   }
   return Math.round((dlt.dRev / gap) * 100);
+}
+
+/* ---- Morning / Afternoon forecast mode ----
+   am = the original forecast (Actual vs Target, Details, Pick up pace, Basel) + vs-yesterday.
+   pm = high level by location only: every day of the location, now vs this morning vs yesterday. */
+var _fcastMode = 'am';
+function setFcastMode(m){ _fcastMode = (m==='pm') ? 'pm' : 'am'; renderForecast(); }
+function _fcastSyncModeUI(){
+  ['am','pm'].forEach(function(k){
+    var b = document.getElementById('fcastMode_'+k);
+    if(b){ b.classList.toggle('on', _fcastMode===k); b.setAttribute('aria-pressed', _fcastMode===k?'true':'false'); }
+  });
+  var eb = document.getElementById('fcastEmailBtn');
+  if(eb && !eb.disabled) eb.textContent = (_fcastMode==='pm') ? 'Send afternoon email' : 'Send all emails';
+}
+function _fcastFmtMoney(v){
+  return (v==null || !isFinite(v)) ? '\u2014' : '$'+Math.round(v).toLocaleString();
+}
+function _fcastFmtDelta(v){
+  if(v==null || !isFinite(v)) return {s:'\u2014', c:'#8e8e93'};
+  var r = Math.round(v);
+  if(r>0) return {s:'+$'+r.toLocaleString(), c:'#15803d'};
+  if(r<0) return {s:'-$'+Math.abs(r).toLocaleString(), c:'#dc2626'};
+  return {s:'$0', c:'#8e8e93'};
+}
+function _fcastFmtPts(v){
+  if(v==null || !isFinite(v)) return {s:'\u2014', c:'#8e8e93'};
+  var r = Math.round(v*10)/10;
+  if(r>0) return {s:'+'+r.toFixed(1)+' pts', c:'#15803d'};
+  if(r<0) return {s:'-'+Math.abs(r).toFixed(1)+' pts', c:'#dc2626'};
+  return {s:'0.0 pts', c:'#8e8e93'};
+}
+function _fcastVenueTitle(v){
+  return (v==='Casa Neos Beach Club') ? 'CASA NEOS BC'
+    : (v==='Casa Neos Lounge') ? 'CASA NEOS LOUNGE'
+    : (v==='MILA Lounge') ? 'MILA LOUNGE'
+    : String(v||'VENUE').toUpperCase();
+}
+function _fcastMiamiDayStr(offset){
+  var s;
+  try{ s = new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); }
+  catch(e){ s = new Date().toISOString().slice(0,10); }
+  if(!offset) return s;
+  var d = new Date(s+'T12:00:00'); d.setDate(d.getDate()+offset);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+var _fcastSyncedCache = {ref:null, days:null};
+/** Days on which the daily FourVenues sync wrote pacing snapshots (any show). */
+function _fcastSyncedDays(){
+  var pd = window._pacingData;
+  if(_fcastSyncedCache.ref===pd && _fcastSyncedCache.days) return _fcastSyncedCache.days;
+  var days = {};
+  Object.keys(pd||{}).forEach(function(k){ var h=pd[k]; if(h) Object.keys(h).forEach(function(dd){ days[dd]=1; }); });
+  _fcastSyncedCache = {ref:pd, days:days};
+  return days;
+}
+/** Snapshots only exist for shows that already had bookings. If the sync ran that day and the show
+ *  had never been booked before it, the position that day was $0 (not "unknown"). */
+function _fcastImpliedZero(e, day){
+  if(!_fcastSyncedDays()[day]) return null;
+  var key = (e.venue+'_'+e.date).replace(/[^a-zA-Z0-9_-]/g,'_');
+  var h = window._pacingData ? window._pacingData[key] : null;
+  var ds = h ? Object.keys(h).sort() : [];
+  if(!ds.length) return 0;
+  return ds[0] > day ? 0 : null;
+}
+/** {prev, bod} positions for one show: yesterday's and this morning's first sync of the day. */
+function _fcastSnapsFor(e, d){
+  var prev = d.hasPrev ? d.prevRev : _fcastImpliedZero(e, _fcastMiamiDayStr(-1));
+  var bod  = d.hasBod  ? d.bodRev  : _fcastImpliedZero(e, _fcastMiamiDayStr(0));
+  return { prev:prev, bod:bod };
+}
+/** One row per show: now, this morning (BOD snapshot), yesterday (prior Miami day snapshot). */
+function _fcastPosRows(events){
+  return (events||[]).map(function(e){
+    _fcastEnrich(e, true);
+    var tgt = e.bsTarget || (function(){ var r=venueRoiLookup(e.venue,e.date,e.djCost||0); return r?r.bsTarget:0; })() || 0;
+    var act = e.totalRevenue || 0;
+    var d = _fcastDayDelta(e.venue, e.date, act, e.bookedTables||0);
+    var s = _fcastSnapsFor(e, d);
+    return { e:e, act:act, tgt:tgt, d:d, prev:s.prev, bod:s.bod };
+  });
+}
+/** Location totals. Deltas only use days that have the comparison snapshot, so they stay like-for-like. */
+function _fcastPosTotals(rows){
+  var t = {n:rows.length, act:0, tgt:0, prev:0, prevN:0, prevAct:0, prevTgt:0, bod:0, bodN:0, bodAct:0, bodTgt:0};
+  rows.forEach(function(r){
+    t.act += r.act; t.tgt += r.tgt;
+    if(r.prev!=null){ t.prevN++; t.prev += r.prev; t.prevAct += r.act; t.prevTgt += r.tgt; }
+    if(r.bod!=null){ t.bodN++; t.bod += r.bod; t.bodAct += r.act; t.bodTgt += r.tgt; }
+  });
+  t.dPrev = t.prevN ? (t.prevAct - t.prev) : null;
+  t.dBod  = t.bodN  ? (t.bodAct  - t.bod)  : null;
+  t.pct = t.tgt>0 ? t.act/t.tgt*100 : null;
+  t.ptsPrev = t.prevTgt>0 ? (t.prevAct - t.prev)/t.prevTgt*100 : null;
+  t.ptsBod  = t.bodTgt>0  ? (t.bodAct  - t.bod)/t.bodTgt*100  : null;
+  return t;
+}
+function _fcastKpiSub(label, f){
+  var arrow = (f.c==='#15803d') ? '\u25B2 ' : (f.c==='#dc2626') ? '\u25BC ' : '';
+  return '<div style="font-size:12px;font-weight:800;margin-top:3px;color:'+f.c+'">'+arrow+f.s+' <span style="font-weight:600;color:var(--ink3)">'+label+'</span></div>';
+}
+function _fcastAsOfLabel(){
+  try{
+    var live = window._forecastLive;
+    var ts = (live && live.updatedAt) ? new Date(live.updatedAt) : new Date();
+    return ts.toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET';
+  }catch(e){ return ''; }
+}
+/** Afternoon forecast: one location, every day, now vs this morning vs yesterday. */
+function _fcastAfternoonHtml(vname, events){
+  var rows = _fcastPosRows(events), t = _fcastPosTotals(rows);
+  var title = _fcastVenueTitle(vname);
+  var dB = _fcastFmtDelta(t.dBod), dY = _fcastFmtDelta(t.dPrev);
+  var pB = _fcastFmtPts(t.ptsBod), pY = _fcastFmtPts(t.ptsPrev);
+  var pctNow = t.pct==null ? '\u2014' : (Math.round(t.pct*10)/10).toFixed(1)+'%';
+  var h = '<div class="fcast-pm-page">';
+  h += '<div class="fcast-chart-wrap" style="padding:0;overflow:hidden">';
+  h += '<div class="fcast-perf-title">'+title+' : AFTERNOON FORECAST</div>';
+  h += '<div style="text-align:center;font-size:12px;color:var(--ink3);padding:0 16px 12px">Updated '+_fcastAsOfLabel()+' &middot; now vs this morning vs yesterday &middot; all '+t.n+' show'+(t.n===1?'':'s')+' from today to '+_fcastMonthEndDate().toLocaleDateString('en-US',{month:'short',day:'numeric'})+'</div>';
+  var cards = [
+    {lbl:'Now (BS Actual)', val:_fcastFmtMoney(t.act), col:'#0f766e', sub:'Target '+_fcastFmtMoney(t.tgt)},
+    {lbl:'vs This Morning', val:dB.s, col:dB.c, sub:t.bodN?('Morning '+_fcastFmtMoney(t.bod)):'No morning snapshot'},
+    {lbl:'vs Yesterday', val:dY.s, col:dY.c, sub:t.prevN?('Yesterday '+_fcastFmtMoney(t.prev)):'No yesterday snapshot'},
+    {lbl:'% of Target', val:pctNow, col:(t.pct==null?'#8e8e93':t.pct>=50?'#15803d':t.pct>=20?'#d97706':'#dc2626'),
+      sub:'<span style="color:'+pB.c+'">'+pB.s+'</span> vs morning &middot; <span style="color:'+pY.c+'">'+pY.s+'</span> vs yday'}
+  ];
+  h += '<div style="display:flex;gap:10px;padding:0 16px 14px">';
+  cards.forEach(function(c){
+    h += '<div style="flex:1;background:var(--card2,#f5f5f7);border-radius:10px;padding:12px 14px;min-width:0">'
+       + '<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--ink3)">'+c.lbl+'</div>'
+       + '<div style="font-size:26px;font-weight:900;letter-spacing:-.5px;margin-top:2px;color:'+c.col+'">'+c.val+'</div>'
+       + '<div style="font-size:11px;color:var(--ink3);margin-top:2px">'+c.sub+'</div>'
+       + '</div>';
+  });
+  h += '</div>';
+  var th = 'padding:9px 10px;border-bottom:1px solid var(--rule);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;text-align:right;white-space:nowrap';
+  h += '<table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr>'
+     + '<th style="'+th+';text-align:left;color:var(--ink3)">Day / Artist</th>'
+     + '<th style="'+th+';color:var(--ink3)">Yesterday</th>'
+     + '<th style="'+th+';color:var(--ink3)">This morning</th>'
+     + '<th style="'+th+';color:#0f766e">Now</th>'
+     + '<th style="'+th+';color:var(--ink3)">vs morning</th>'
+     + '<th style="'+th+';color:var(--ink3)">vs yesterday</th>'
+     + '<th style="'+th+';color:#7d5a00;background:#FFF2CC">Target</th>'
+     + '<th style="'+th+';color:var(--ink3)">% of target</th>'
+     + '</tr></thead><tbody>';
+  if(!rows.length) h += '<tr><td colspan="8" style="padding:14px 16px;color:var(--ink3)">No upcoming shows</td></tr>';
+  var td = 'padding:8px 10px;border-bottom:0.5px solid var(--hair);text-align:right';
+  rows.forEach(function(r){
+    var e = r.e;
+    var dm = new Date(e.date+'T12:00:00');
+    var dateFmt = dm.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+    var dbod = _fcastFmtDelta(r.bod!=null ? r.act - r.bod : null);
+    var dprev = _fcastFmtDelta(r.prev!=null ? r.act - r.prev : null);
+    var pct = r.tgt>0 ? Math.round(r.act/r.tgt*100) : null;
+    var pc = pct==null ? '#8e8e93' : !r.act ? '#94a3b8' : pct>=100 ? '#15803d' : pct>=30 ? '#d97706' : '#dc2626';
+    h += '<tr>'
+       + '<td style="'+td+';text-align:left"><b>'+dateFmt+'</b> <span style="color:var(--ink3)">&middot; '+(_fcastDjName(e.dj)||'TBA')+'</span></td>'
+       + '<td style="'+td+';color:var(--ink3)">'+_fcastFmtMoney(r.prev)+'</td>'
+       + '<td style="'+td+';color:var(--ink3)">'+_fcastFmtMoney(r.bod)+'</td>'
+       + '<td style="'+td+';font-weight:800;color:#0f766e">'+_fcastFmtMoney(r.act)+'</td>'
+       + '<td style="'+td+';font-weight:800;color:'+dbod.c+'">'+dbod.s+'</td>'
+       + '<td style="'+td+';font-weight:800;color:'+dprev.c+'">'+dprev.s+'</td>'
+       + '<td style="'+td+';font-weight:700;color:#7d5a00;background:#FFF2CC">'+(r.tgt?'$'+Math.round(r.tgt).toLocaleString():'\u2014')+'</td>'
+       + '<td style="'+td+';font-weight:900;color:'+pc+'">'+(pct==null?'\u2014':pct+'%')+'</td>'
+       + '</tr>';
+  });
+  if(rows.length){
+    var tb = 'padding:10px;background:#f1f5f9;font-weight:900;text-align:right;border-top:2px solid var(--rule)';
+    h += '<tr>'
+       + '<td style="'+tb+';text-align:left">TOTAL &middot; '+title+'</td>'
+       + '<td style="'+tb+'">'+(t.prevN?_fcastFmtMoney(t.prev):'\u2014')+'</td>'
+       + '<td style="'+tb+'">'+(t.bodN?_fcastFmtMoney(t.bod):'\u2014')+'</td>'
+       + '<td style="'+tb+';color:#0f766e">'+_fcastFmtMoney(t.act)+'</td>'
+       + '<td style="'+tb+';color:'+dB.c+'">'+dB.s+'</td>'
+       + '<td style="'+tb+';color:'+dY.c+'">'+dY.s+'</td>'
+       + '<td style="'+tb+';color:#7d5a00">'+_fcastFmtMoney(t.tgt)+'</td>'
+       + '<td style="'+tb+'">'+pctNow+'</td>'
+       + '</tr>';
+  }
+  h += '</tbody></table>';
+  if(rows.length && (t.bodN<t.n || t.prevN<t.n)){
+    h += '<div style="padding:8px 16px 12px;font-size:10px;color:var(--ink3)">Totals compare like-for-like: morning on '+t.bodN+' of '+t.n+' days, yesterday on '+t.prevN+' of '+t.n+' days (days without a saved snapshot are shown as &mdash;).</div>';
+  }
+  h += '</div></div>';
+  return h;
 }
 
 /* ---- Projected sales from FV_PERF_DB (artist D-4 pace + weekday/Sunday baselines) ---- */
@@ -5619,7 +5848,16 @@ function renderForecast(venueIdx, view){
     var upcomingToday = _fcastFromToday(events);
     var upcomingMonth = _fcastWithinOneMonth(events);
 
+    _fcastSyncModeUI();
+    if(_fcastMode==='pm'){
+      /* Afternoon forecast: high level by location, all days — no Basel / referrer / details / pick-up pages. */
+      document.getElementById('fcastBody').innerHTML = _fcastAfternoonHtml(vname, upcomingMonth);
+      document.getElementById('fcastMeta').textContent = 'Afternoon forecast \u00b7 FourVenues live ('+_fcastAsOfLabel()+') vs this morning\u2019s first sync and yesterday\u2019s first sync \u00b7 same view as the UPDATE #2 email';
+      return;
+    }
+
     /* KPI strip: same show set as Booking Details (today → +1 month) */
+    var posTot = _fcastPosTotals(_fcastPosRows(upcomingMonth));
     var totalRev = upcomingMonth.reduce(function(s,e){return s+(e.totalRevenue||0);},0);
     var totalTarget = upcomingMonth.reduce(function(s,e){
       if(e.bsTarget) return s+e.bsTarget;
@@ -5629,13 +5867,14 @@ function renderForecast(venueIdx, view){
     h += '<div class="fcast-print-page1">';
     h += _fcastLastNightRecapHtml();
     h += '<div class="fcast-print-kpis" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">';
-    [{lbl:'BS Actual (export)',val:'$'+totalRev.toLocaleString(),col:'#0f766e'},
+    [{lbl:'BS Actual (export)',val:'$'+totalRev.toLocaleString(),col:'#0f766e',sub:_fcastKpiSub('vs yesterday', _fcastFmtDelta(posTot.dPrev))},
      {lbl:'BS Target',val:'$'+totalTarget.toLocaleString(),col:'#7d5a00'},
-     {lbl:'% of Target',val:totalPct+'%',col:totalPct>=50?'#22c55e':totalPct>=20?'#f59e0b':'#ef4444'}
+     {lbl:'% of Target',val:totalPct+'%',col:totalPct>=50?'#22c55e':totalPct>=20?'#f59e0b':'#ef4444',sub:_fcastKpiSub('vs yesterday', _fcastFmtPts(posTot.ptsPrev))}
     ].forEach(function(s){
       h += '<div style="background:var(--card);border-radius:10px;padding:12px 16px;min-width:130px;flex:1">'
          + '<div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--ink3)">'+s.lbl+'</div>'
          + '<div style="font-size:22px;font-weight:900;letter-spacing:-.5px;margin-top:2px;color:'+(s.col||'inherit')+'">'+s.val+'</div>'
+         + (s.sub||'')
          + '</div>';
     });
     h += '</div>';
