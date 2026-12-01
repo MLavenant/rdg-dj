@@ -527,6 +527,67 @@ function faCardHtml(title, row, scope, card){
 function faMinePending(rows){
   return (rows||[]).filter(function(item){ return faNeedsApproval(item.r) && faCanDecide(item.r); });
 }
+
+/* Approve all in one click. Only this sign-in sees the button, and it approves only the nights this
+   sign-in can decide (nights above $30K stay with the Super Owner). */
+var FA_APPROVE_ALL={'takuma@rivieradininggroup.com':1};
+function faCanApproveAll(){
+  return !!FA_APPROVE_ALL[String(financeSignedInEmail()||'').toLowerCase()] && financeCanApprove();
+}
+function faApproveAllCandidates(venue, scope){
+  var out=[];
+  FA_VENUES.forEach(function(v){
+    if(venue && v!==venue) return;
+    faScopeRows(v, FA_YEAR, scope==null?'year':scope).forEach(function(item){
+      if(faNeedsApproval(item.r) && faCanDecide(item.r)) out.push(item);
+    });
+  });
+  return out;
+}
+function faApproveAll(venue, scope, label){
+  if(!faCanApproveAll()) return;
+  var list=faApproveAllCandidates(venue, scope);
+  if(!list.length){ try{ alert('Nothing pending for you.'); }catch(e0){} return; }
+  var where=label||(venue?venue:'all locations');
+  var msg='Approve all '+list.length+' pending performance'+(list.length===1?'':'s')+' ('+where+')?\n\n'
+    +'Nights above $30K stay with the Super Owner and are not included.';
+  var ok=true;
+  try{ ok=confirm(msg); }catch(e1){}
+  if(!ok) return;
+  var done=0;
+  list.forEach(function(item){
+    if(faSetFinance(item.r, 'Finance Approved', 'approve all')) done++;
+  });
+  renderFinanceApproval();
+  try{ if(typeof _calRequestRefresh==='function') _calRequestRefresh(false); }catch(e2){}
+  try{ alert('Approved '+done+' performance'+(done===1?'':'s')+'.'); }catch(e3){}
+}
+
+/* Pending approvals by month and location. The weekly Approval email reads this from the live dashboard,
+   so it uses the same rules as this page (a fee under $5,000 never waits; Owner and Super Owner lanes). */
+function faPendingSummary(year){
+  year=year||FA_YEAR;
+  var names=(typeof MN_FULL!=='undefined')?MN_FULL:['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var out={year:year, venues:FA_VENUES.slice(), total:0, owner:0, superOwner:0, months:[]};
+  for(var mi=0; mi<12; mi++){
+    var mm=faMm(mi);
+    var row={index:mi, name:names[mi], total:0, owner:0, superOwner:0, venues:{}};
+    FA_VENUES.forEach(function(v){
+      var cell={pending:0, owner:0, superOwner:0};
+      faRoster(v, year, mm).forEach(function(item){
+        if(!faNeedsApproval(item.r)) return;
+        cell.pending++;
+        if(faForGreg(item.r)) cell.superOwner++; else cell.owner++;
+      });
+      row.venues[v]=cell;
+      row.total+=cell.pending; row.owner+=cell.owner; row.superOwner+=cell.superOwner;
+    });
+    out.total+=row.total; out.owner+=row.owner; out.superOwner+=row.superOwner;
+    out.months.push(row);
+  }
+  return out;
+}
+window.faPendingSummary=faPendingSummary;
 function faStatusLine(venue, year, scope){
   if(!faYearOn(venue, year)) return '';
   var roster=faScopeRows(venue, year, scope);
@@ -584,7 +645,9 @@ function faPendingHtml(venue, year, scope, title){
     var any=roster.some(function(item){ return faNeedsApproval(item.r); });
     return head+'<div class="fa-empty fa-all-ok">'+(any?'Nothing waiting for you.':'All approved.')+'</div></div>';
   }
-  head+='<div class="fa-pending-note">'+rows.length+' for '+who+'</div>';
+  head+='<div class="fa-pending-note">'+rows.length+' for '+who
+    +(faCanApproveAll()?' <button type="button" class="fa-approve-all" data-fa="approveall" data-scope="'+_escHtml(String(scope))+'" data-venue="'+_escHtml(venue)+'" data-title="'+_escHtml(venue+(title?' · '+title:''))+'">&#10003; Approve all '+rows.length+'</button>':'')
+    +'</div>';
   var h=head+'<table class="fa-tbl"><colgroup><col class="fa-c-warn"><col class="fa-c-date"><col class="fa-c-dj"><col class="fa-c-note"><col class="fa-c-fee"><col class="fa-c-route"><col class="fa-c-act"></colgroup><thead><tr><th class="fa-warn-side"></th><th>Date</th><th>DJ</th><th>Notes</th><th>Fee</th><th>Route</th><th></th></tr></thead><tbody>';
   rows.forEach(function(item){
     var r=item.r;
@@ -647,7 +710,12 @@ function renderFinanceApproval(){
   html+='</select></label><label>Month<select onchange="faSetMonth(this.value)">';
   html+='<option value="total"'+(when.total?' selected':'')+'>Total</option>';
   names.forEach(function(name, i){ html+='<option value="'+i+'"'+(!when.total&&i===when.month?' selected':'')+'>'+name+'</option>'; });
-  html+='</select></label></div>';
+  html+='</select></label>';
+  if(faCanApproveAll()){
+    var allN=faApproveAllCandidates(null,'year').length;
+    html+='<button type="button" class="fa-approve-all fa-approve-all-top" data-fa="approveall" data-scope="all"'+(allN?'':' disabled')+' title="Approve every pending night you can decide, at all four locations">&#10003; Approve all pending ('+allN+')</button>';
+  }
+  html+='</div>';
   var laneNote=RULES_ACTION?' A fee under $5,000 is approved on its own and is not in this list. While the month is under its Guest DJ budget, Super Owner is involved only for a night above $30K.':'';
   html+='<div class="fa-rule">'+(greg
     ?'Super Owner. You approve a night above $30K. When the month is over its Guest DJ budget, you also approve a night above $5K that is more than 5% of that budget.'
@@ -667,6 +735,12 @@ function renderFinanceApproval(){
   host.onclick=function(ev){
     var t=ev.target.closest?ev.target.closest('[data-fa],[data-month],[data-status]'):null;
     if(!t||!host.contains(t)) return;
+    if(t.getAttribute('data-fa')==='approveall'){
+      var allScope=t.getAttribute('data-scope')||'all';
+      if(allScope==='all') faApproveAll(null, 'year', 'all locations and months');
+      else faApproveAll(t.getAttribute('data-venue'), allScope, t.getAttribute('data-title'));
+      return;
+    }
     if(t.getAttribute('data-fa')==='total'){ faSetMonth('total'); return; }
     if(t.getAttribute('data-fa')==='pending'){
       var scope=t.getAttribute('data-scope')||'';
@@ -696,3 +770,5 @@ function initFinanceStatus(){
 })(0);
 /* Sidebar is built during boot, before this file loads. Rebuild so the approvers keep the item. */
 try{ if(typeof buildSidebar==='function') buildSidebar(); }catch(eSb){}
+/* An email link to Finance Approval could not open until this file was ready. */
+try{ if(typeof rdgApplyDeepLink==='function') rdgApplyDeepLink(); }catch(eDl){}

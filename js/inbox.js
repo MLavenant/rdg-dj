@@ -8,6 +8,7 @@ var _inboxItems=[];
 var _inboxEmail='';
 var _inboxRef=null;
 var _inboxLoaded=false;
+var _inboxKnown={};
 
 function inboxKeyFor(email){
   return (typeof signInKey==='function')?signInKey(email):String(email||'').toLowerCase().replace(/[^a-z0-9]/g,'_');
@@ -95,7 +96,7 @@ function inboxStart(){
   if(!email || !window._fbDb) return;
   if(_inboxRef && _inboxEmail===email) return;
   if(_inboxRef){ try{ _inboxRef.off(); }catch(e){} }
-  _inboxEmail=email; _inboxItems=[]; _inboxLoaded=false;
+  _inboxEmail=email; _inboxItems=[]; _inboxLoaded=false; _inboxKnown={};
   _inboxRef=window._fbDb.ref('rdg/inbox/'+inboxKeyFor(email));
   _inboxRef.limitToLast(500).on('value', function(snap){
     var val=snap.val()||{}, list=[];
@@ -104,7 +105,12 @@ function inboxStart(){
       if(m && typeof m==='object') list.push(Object.assign({id:id}, m, {read:!!m.read}));
     });
     list.sort(function(a,b){ return a.at<b.at?1:(a.at>b.at?-1:0); });
+    /* A message that arrives while you are in the app pops up. Click it to open the page you were tagged on. */
+    var fresh=[];
+    if(_inboxLoaded) list.forEach(function(m){ if(!m.read && !_inboxKnown[m.id]) fresh.push(m); });
+    list.forEach(function(m){ _inboxKnown[m.id]=1; });
     _inboxItems=list; _inboxLoaded=true;
+    if(fresh.length) inboxToast(fresh[0], fresh.length);
     inboxPaintBadge();
     if(typeof curView!=='undefined' && curView==='inbox') renderInbox();
   });
@@ -200,22 +206,85 @@ function renderInbox(){
   }
 }
 
-/* Opening a message marks it read, then jumps to where it was written. */
+/* Opening a message marks it read, then jumps to where it was written: the same page, location, month,
+   and the exact night, which pulses so it is easy to find. */
 function inboxOpen(id){
   var m=_inboxItems.filter(function(x){ return x.id===id; })[0];
   if(!m) return;
   inboxSetRead(id, true);
+  inboxCloseToast();
+  var view=m.view||'calendar';
   try{
+    var fi=(m.date && typeof fiscalInfoForDate==='function')?fiscalInfoForDate(m.date):null;
     if(m.venue) curV=m.venue;
-    if(m.date && typeof fiscalInfoForDate==='function'){
-      var fi=fiscalInfoForDate(m.date);
-      curYr=fi.year; curM=fi.monthIndex;
+    if(fi){ curYr=fi.year; curM=fi.monthIndex; }
+    /* The Resident DJ and Accounting pages keep their own location and month, so set those too. */
+    if(view==='resident'){
+      if(m.venue && typeof RESIDENT_VENUES!=='undefined' && RESIDENT_VENUES.indexOf(m.venue)>=0) resVenue=m.venue;
+      if(fi){ resYear=fi.year; resMonth=fi.monthIndex; }
+    }
+    if(view==='accounting'){
+      if(m.venue) curAcctV=m.venue;
+      if(typeof acctSubTab!=='undefined') acctSubTab='guest';
+      if(fi) acctM=fi.monthIndex;
     }
     if(typeof buildVenTabs==='function') buildVenTabs();
     if(typeof buildYrPills==='function') buildYrPills();
     if(typeof updateTopbarLogo==='function') updateTopbarLogo(curV);
-    setView(m.view||'calendar');
+    setView(view);
+    inboxLandOn(m, view);
   }catch(e){ renderInbox(); }
+}
+/* Scroll to the night the message is about and pulse it. The page can take a moment to paint, so retry briefly. */
+function inboxLandOn(m, view){
+  var ds=String(m.date||'').slice(0,10);
+  if(!ds) return;
+  var sel=view==='resident'?'#residentBody tr[data-ds="'+ds+'"]'
+    :view==='accounting'?'#acctBody td[data-ds="'+ds+'"]'
+    :'#calBody tr[data-cal-ds="'+ds+'"]';
+  var tries=0;
+  (function look(){
+    var nodes=Array.prototype.slice.call(document.querySelectorAll(sel));
+    if(nodes.length){
+      var rows=nodes.map(function(n){ return n.closest?n.closest('tr'):n; }).filter(function(r,i,a){ return r && a.indexOf(r)===i; });
+      var dj=String(m.dj||'').toLowerCase();
+      var row=(dj && rows.filter(function(r){ return String(r.textContent||'').toLowerCase().indexOf(dj)>=0; })[0])||rows[0];
+      try{ row.scrollIntoView({block:'center'}); }catch(eS){}
+      row.classList.add('ib-landed');
+      setTimeout(function(){ row.classList.remove('ib-landed'); }, 3200);
+      return;
+    }
+    if(++tries<14) setTimeout(look, 150);
+  })();
+}
+
+/* Pop-up for a message that just arrived. */
+function inboxCloseToast(){
+  var t=document.getElementById('ibToast');
+  if(t && t.parentNode) t.parentNode.removeChild(t);
+  if(window._ibToastTimer){ clearTimeout(window._ibToastTimer); window._ibToastTimer=null; }
+}
+function inboxToast(m, count){
+  try{
+    if(document.body.classList.contains('session-locked')) return;
+    inboxCloseToast();
+    var t=document.createElement('div');
+    t.id='ibToast';
+    t.className='ib-toast';
+    t.setAttribute('role','button');
+    var where=[m.venue, inboxDateLabel(m.date)].filter(Boolean).map(_escHtml).join(' &middot; ');
+    t.innerHTML='<div style="flex:1;min-width:0"><b>'+_escHtml(m.fromName||'Someone')+'</b> tagged you'+(count>1?' <span style="color:#94a3b8">(+'+(count-1)+' more)</span>':'')
+      +(where?'<span class="ib-toast-q">'+where+'</span>':'')
+      +'<span class="ib-toast-q">'+inboxTextHtml(String(m.text||'').slice(0,140))+'</span>'
+      +'<span class="ib-toast-go">Click to open &rarr;</span></div>'
+      +'<button type="button" class="ib-toast-x" aria-label="Dismiss">&times;</button>';
+    t.addEventListener('click', function(e){
+      if(e.target.closest && e.target.closest('.ib-toast-x')){ inboxCloseToast(); return; }
+      inboxOpen(m.id);
+    });
+    document.body.appendChild(t);
+    window._ibToastTimer=setTimeout(inboxCloseToast, 15000);
+  }catch(e){}
 }
 
 

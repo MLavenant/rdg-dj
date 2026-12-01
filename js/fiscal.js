@@ -601,7 +601,13 @@ function _ensureLatestAppThen(done){
           }catch(eKeep){}
           var dest=location.pathname;
           if(!/index\.html$/i.test(dest) && !/\/$/.test(dest)) dest+='/';
-          location.replace(dest+'?v='+encodeURIComponent(remote)+'&_='+Date.now());
+          /* Keep an email deep link (page, location, month) through the version refresh. */
+          var keep='';
+          try{
+            var qs=new URLSearchParams(location.search||'');
+            ['view','venue','year','month'].forEach(function(k){ var val=qs.get(k); if(val!=null && val!=='') keep+='&'+k+'='+encodeURIComponent(val); });
+          }catch(eKeepQ){}
+          location.replace(dest+'?v='+encodeURIComponent(remote)+'&_='+Date.now()+keep);
           return;
         }
         finish();

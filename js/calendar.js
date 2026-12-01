@@ -2109,6 +2109,22 @@ function wireShowCalHistory(){
     if(!t||!t.closest) return;
     var cell=t.closest('#calBody td.fee-cell, #calBody td.sc-dj-cell, #acctBody td.acct-hist-cell');
     var status=t.closest('#calBody [data-action="djStatus"]');
+    /* Anywhere on a Guest DJ show row opens it (date, agency, finance, invoice, contract, AP, notes), not only DJ / fee / status.
+       Typing boxes keep the browser menu so Copy and Paste still work there. */
+    /* Month grid: right-click a show chip. */
+    var chip=(!cell && !status)?t.closest('#calBody .cg-chip[data-uid]'):null;
+    if(chip){
+      e.preventDefault();
+      var chipDay=chip.closest('.cg-day');
+      var chipDj=chip.querySelector('.cg-chip-dj');
+      showCalHistory(chip.getAttribute('data-uid'), chipDay?chipDay.getAttribute('data-ds'):'', chipDj?chipDj.textContent:'');
+      return;
+    }
+    if(!cell && !status && !(t.closest('input[type="text"],textarea'))){
+      var wide=t.closest('#calBody tr[data-cal-ds], #acctBody tr');
+      var anchor=wide&&wide.querySelector?wide.querySelector('.acct-hist-cell, td.fee-cell, td.sc-dj-cell'):null;
+      if(anchor && anchor.getAttribute('data-uid')) cell=anchor;
+    }
     if(!cell && !status) return;
     e.preventDefault();
     if(!cell) cell=status.closest('td');

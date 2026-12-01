@@ -995,6 +995,45 @@ function residentStartReorder(th, ev){
   document.addEventListener('mousemove', onMove);
   document.addEventListener('mouseup', onUp);
 }
+/* Copy and paste that work the same for every browser and keyboard (Ctrl on Windows, Command on Mac).
+   Some browsers (Safari) do not fire a copy event when only cells are selected and no text is, so the
+   shortcut and the right-click menu write the clipboard directly. */
+var _resClipBusy=false;
+function residentLegacyCopy(text){
+  var prev=document.activeElement, ok=false;
+  var ta=document.createElement('textarea');
+  ta.value=text;
+  ta.setAttribute('readonly','');
+  ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';
+  document.body.appendChild(ta);
+  _resClipBusy=true;
+  try{ ta.focus(); ta.select(); ok=document.execCommand('copy'); }catch(e){ ok=false; }
+  _resClipBusy=false;
+  document.body.removeChild(ta);
+  try{ if(prev && prev.focus) prev.focus(); }catch(e2){}
+  return ok;
+}
+function residentWriteClip(text){
+  _resClip=text;
+  if(navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext){
+    navigator.clipboard.writeText(text).catch(function(){ residentLegacyCopy(text); });
+  }else{
+    residentLegacyCopy(text);
+  }
+}
+/* Menu "Paste": read the clipboard, or fall back to the last copy made here (browsers may block reading). */
+function residentMenuPaste(){
+  function apply(t){
+    if(t==null || t==='') t=_resClip;
+    if(t==null || t==='') return;
+    residentApplyPaste(t);
+  }
+  if(navigator.clipboard && navigator.clipboard.readText && window.isSecureContext){
+    navigator.clipboard.readText().then(apply, function(){ apply(_resClip); });
+  }else{
+    apply(_resClip);
+  }
+}
 function residentPickInit(){
   if(_resPickOn) return;
   _resPickOn=true;
@@ -1034,9 +1073,23 @@ function residentPickInit(){
     var c=residentColById(td.getAttribute('data-col'));
     var b=c?residentBits(residentDay(residentHere().venue, tr.getAttribute('data-ds')), c):{};
     var n=residentCommentList(b.note).length;
-    residentMenu(e.clientX, e.clientY, [
-      {label:n?'Comments ('+n+')':'Leave a comment', run:function(){ residentOpenComment(td, e.clientX, e.clientY); }}
-    ]);
+    /* Right-click on a cell outside the current selection selects that cell, so Copy / Paste / Clear act on it. */
+    var hit=residentCellFromEvent(e);
+    if(hit){
+      var hp=residentPos(hit), box=residentBox();
+      var inBox=box && hp.r>=box.r1 && hp.r<=box.r2 && hp.c>=box.c1 && hp.c<=box.c2;
+      if(!inBox){ _resAnchor=hp; _resEnd=hp; residentMark(); }
+    }
+    var cells=0, bx=residentBox();
+    if(bx) cells=(bx.r2-bx.r1+1)*(bx.c2-bx.c1+1);
+    var items=[];
+    if(cells){
+      items.push({label:'Copy'+(cells>1?' ('+cells+' cells)':''), run:function(){ residentWriteClip(residentSelectedTsv()); }});
+      items.push({label:'Paste', run:function(){ residentMenuPaste(); }});
+      items.push({label:'Clear'+(cells>1?' ('+cells+' cells)':''), danger:true, run:function(){ residentClearSelection(); }});
+    }
+    items.push({label:n?'Comments ('+n+')':'Leave a comment', run:function(){ residentOpenComment(td, e.clientX, e.clientY); }});
+    residentMenu(e.clientX, e.clientY, items);
   });
   document.addEventListener('mousedown', function(e){
     var inMenu=e.target.closest && (e.target.closest('#resMenu') || e.target.closest('#resPop') || e.target.closest('#mentionPop'));
@@ -1080,6 +1133,7 @@ function residentPickInit(){
   });
   document.addEventListener('mouseup', function(){ _resDrag=false; });
   document.addEventListener('copy', function(e){
+    if(_resClipBusy) return;
     if(!residentOn() || !_resAnchor || !_resEnd) return;
     var ae=document.activeElement;
     if(!residentMulti() && ae && ae.selectionStart!=null && ae.selectionStart!==ae.selectionEnd) return;
@@ -1089,6 +1143,7 @@ function residentPickInit(){
     if(e.clipboardData) e.clipboardData.setData('text/plain', text);
   }, true);
   document.addEventListener('cut', function(e){
+    if(_resClipBusy) return;
     if(!residentOn() || !residentMulti()) return;
     var text=residentSelectedTsv();
     _resClip=text;
@@ -1113,6 +1168,17 @@ function residentPickInit(){
     var body=document.getElementById('residentBody');
     var ae=document.activeElement;
     var inside=ae && body && body.contains(ae);
+    /* Ctrl+C / Ctrl+X on Windows, Command+C / Command+X on Mac. Copying words selected inside one cell stays native. */
+    var key=String(e.key||'').toLowerCase();
+    if((e.ctrlKey||e.metaKey) && !e.altKey && (key==='c'||key==='x') && (inside || !ae || ae===document.body || residentMulti())){
+      var partial=!residentMulti() && ae && ae.selectionStart!=null && ae.selectionStart!==ae.selectionEnd;
+      if(!partial){
+        e.preventDefault();
+        residentWriteClip(residentSelectedTsv());
+        if(key==='x') residentClearSelection();
+        return;
+      }
+    }
     if((e.key==='Delete'||e.key==='Backspace') && residentMulti() && (inside || !ae || ae===document.body)){
       e.preventDefault();
       residentClearSelection();

@@ -481,6 +481,8 @@ function signInFinish(email){
     refreshPresenceChip();
     if(typeof buildSidebar==='function') buildSidebar();
     if(signInRole(email)==='ao' && typeof setView==='function') setView('resident');
+    /* An email link (Finance Approval, Forecast) opens its page now that this person is in. */
+    try{ if(typeof rdgApplyDeepLink==='function') rdgApplyDeepLink(); }catch(eDeep){}
     if(btn){
       btn.disabled=false;
       btn.textContent=btn.id==='signinCreateBtn'?'Save PIN and enter':'Enter';

@@ -1,3 +1,37 @@
+/* Opens the page named in the link (?view=, ?venue=, and for Finance Approval ?year= and ?month=).
+   Runs at start and again right after sign-in, because a signed-out visitor cannot open some pages yet.
+   It only counts as done once the page really opened. */
+function rdgApplyDeepLink(){
+  if(window._rdgDeepDone) return;
+  var q;
+  try{ q=new URLSearchParams(location.search||''); }catch(eU){ window._rdgDeepDone=true; return; }
+  var view=q.get('view');
+  if(!view){ window._rdgDeepDone=true; return; }
+  var venue=q.get('venue'), year=q.get('year'), month=q.get('month');
+  /* Finance Approval loads after the first paint. Wait for it (it calls this again when ready). */
+  if(view==='finance' && typeof unlockFinance!=='function') return;
+  if(venue){
+    curV=venue;
+    if(typeof buildVenTabs==='function') buildVenTabs();
+    if(typeof updateTopbarLogo==='function') updateTopbarLogo(curV);
+    if(typeof buildSidebar==='function') buildSidebar();
+  }
+  if(view==='finance'){
+    if(venue && typeof FA_VENUES!=='undefined' && FA_VENUES.indexOf(venue)>=0) faVenue=venue;
+    if(year && (+year===2026 || +year===2027)) faYear=+year;
+    if(month!=null && month!==''){
+      faMonth=(month==='total')?null:(+month>=0 && +month<=11?+month:null);
+    }
+    faPendingOn=false;
+  }
+  if(typeof setView==='function') setView(view);
+  if(curView===view){
+    window._rdgDeepDone=true;
+    /* Same view, but a signed-out first paint may have been blocked from the data. Paint again once. */
+    if(view==='finance' && typeof renderFinanceApproval==='function') setTimeout(function(){ try{ if(curView==='finance') renderFinanceApproval(); }catch(eR){} }, 1200);
+  }
+}
+
 function boot() {
   normalizeKnownAccents();
   loadSavedRules();
@@ -21,19 +55,8 @@ recalcAllSchedTargets(); /* boot */
   initLayoutMode();
   initPresence();
   try{ if(typeof window._schedSelfHeal==='function') window._schedSelfHeal(); }catch(eHeal){}
-  /* Deep links from Forecast flash email: ?view=forecast&venue=... */
-  try{
-    var q=new URLSearchParams(location.search||'');
-    var bootView=q.get('view');
-    var bootVenue=q.get('venue');
-    if(bootVenue){
-      curV=bootVenue;
-      if(typeof buildVenTabs==='function') buildVenTabs();
-      if(typeof updateTopbarLogo==='function') updateTopbarLogo(curV);
-      if(typeof buildSidebar==='function') buildSidebar();
-    }
-    if(bootView && typeof setView==='function') setView(bootView);
-  }catch(eQ){}
+  /* Deep links from emails: ?view=forecast&venue=... or ?view=finance&venue=...&year=2027&month=3 */
+  try{ rdgApplyDeepLink(); }catch(eQ){}
   /* If a script error left the calendar hidden or empty, recover once. */
   setTimeout(function(){
     if(curView!=='calendar') return;
