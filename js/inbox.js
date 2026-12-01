@@ -168,6 +168,58 @@ function inboxItemHtml(m){
     +'</div>'
   +'</div>';
 }
+/* Where you were tagged. Messages are grouped by this so the Inbox reads by topic, not as one long list. */
+var INBOX_CAT_ORDER=['Guest DJ notes','VIP comments','Resident DJ tracker','Accounting notes'];
+var _inboxCat='all';
+var _inboxFold={};
+function inboxCategory(m){
+  var k=String((m&&m.kind)||'').trim();
+  if(/^Resident DJ/i.test(k)) return 'Resident DJ tracker';
+  if(/^Guest DJ/i.test(k)) return 'Guest DJ notes';
+  if(/^VIP/i.test(k)) return 'VIP comments';
+  if(/^Accounting/i.test(k)) return 'Accounting notes';
+  if(!k || /^note$/i.test(k)) return 'Other notes';
+  return k;
+}
+function inboxCategoryGroups(){
+  var map={}, groups=[];
+  _inboxItems.forEach(function(m){
+    var c=inboxCategory(m);
+    if(!map[c]){ map[c]={name:c, items:[], unread:0}; groups.push(map[c]); }
+    map[c].items.push(m);
+    if(!m.read) map[c].unread++;
+  });
+  groups.sort(function(a,b){
+    var ia=INBOX_CAT_ORDER.indexOf(a.name), ib=INBOX_CAT_ORDER.indexOf(b.name);
+    if(ia<0) ia=99; if(ib<0) ib=99;
+    return ia-ib || (a.name<b.name?-1:1);
+  });
+  return groups;
+}
+function inboxCategoriesHtml(){
+  var groups=inboxCategoryGroups();
+  if(_inboxCat!=='all' && !groups.some(function(g){ return g.name===_inboxCat; })) _inboxCat='all';
+  var h='<div class="ib-cats">';
+  h+='<button type="button" class="ib-cat'+(_inboxCat==='all'?' on':'')+'" data-act="cat" data-cat="all">All <span>'+_inboxItems.length+'</span></button>';
+  groups.forEach(function(g){
+    h+='<button type="button" class="ib-cat'+(_inboxCat===g.name?' on':'')+'" data-act="cat" data-cat="'+_escHtml(g.name)+'">'+_escHtml(g.name)
+      +' <span>'+g.items.length+'</span>'+(g.unread?'<i class="ib-cat-dot" title="'+g.unread+' unread"></i>':'')+'</button>';
+  });
+  h+='</div>';
+  groups.forEach(function(g){
+    if(_inboxCat!=='all' && _inboxCat!==g.name) return;
+    var folded=!!_inboxFold[g.name];
+    h+='<div class="ib-group">'
+      +'<div class="ib-group-hd"><button type="button" class="ib-fold" data-act="fold" data-cat="'+_escHtml(g.name)+'" aria-expanded="'+(folded?'false':'true')+'">'
+        +'<span class="ib-caret">'+(folded?'&#9656;':'&#9662;')+'</span><b>'+_escHtml(g.name)+'</b>'
+        +'<span class="ib-hint">'+g.items.length+' message'+(g.items.length===1?'':'s')+(g.unread?' &middot; <em class="ib-unread-n">'+g.unread+' unread</em>':'')+'</span></button>'
+        +(g.unread?'<button type="button" class="ib-markall ib-markcat" data-act="catread" data-cat="'+_escHtml(g.name)+'">Mark read</button>':'')
+      +'</div>'
+      +(folded?'':'<div class="ib-list">'+g.items.map(inboxItemHtml).join('')+'</div>')
+    +'</div>';
+  });
+  return h;
+}
 function renderInbox(){
   var el=document.getElementById('inboxBody');
   if(!el) return;
@@ -183,7 +235,7 @@ function renderInbox(){
   } else if(!_inboxItems.length){
     h+='<div class="bsl-empty">No messages yet. When someone writes @'+_escHtml((inboxAuthorName()||'you').split(/\s+/)[0].toLowerCase())+' in a note or comment, it shows up here.</div>';
   } else {
-    h+='<div class="ib-list">'+_inboxItems.map(inboxItemHtml).join('')+'</div>';
+    h+=inboxCategoriesHtml();
   }
   el.innerHTML=h;
   if(!el._ibBound){
@@ -192,6 +244,15 @@ function renderInbox(){
       var btn=e.target.closest?e.target.closest('[data-act]'):null;
       var item=e.target.closest?e.target.closest('.ib-item'):null;
       if(btn && btn.getAttribute('data-act')==='markall'){ inboxMarkAllRead(); return; }
+      if(btn && btn.getAttribute('data-act')==='cat'){ _inboxCat=btn.getAttribute('data-cat')||'all'; renderInbox(); return; }
+      if(btn && btn.getAttribute('data-act')==='fold'){
+        var fk=btn.getAttribute('data-cat'); _inboxFold[fk]=!_inboxFold[fk]; renderInbox(); return;
+      }
+      if(btn && btn.getAttribute('data-act')==='catread'){
+        var ck=btn.getAttribute('data-cat');
+        _inboxItems.forEach(function(m){ if(!m.read && inboxCategory(m)===ck) inboxSetRead(m.id, true); });
+        renderInbox(); return;
+      }
       if(!item) return;
       var id=item.getAttribute('data-id');
       var act=btn?btn.getAttribute('data-act'):'open';
