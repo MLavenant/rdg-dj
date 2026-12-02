@@ -344,6 +344,14 @@ function faWhyGreg(show){
 }
 
 var faVenue=null, faYear=null, faMonth=null, faPendingOn=false, faPendingScope=null;
+/* Finance Approval opens on the Summary. A location, a month, or an email link leaves it. */
+var faSummaryOn=true;
+function faOpenSummary(){ faSummaryOn=true; faMonth=null; faPendingOn=false; }
+window.faOpenSummary=faOpenSummary;
+function faSetLocation(v){
+  if(v==='__summary'){ faOpenSummary(); renderFinanceApproval(); return; }
+  faSetVenue(v);
+}
 function faVenues(){ return FA_VENUES.slice(); }
 function faHere(){
   /* The top location tab and Finance Approval always agree. */
@@ -355,6 +363,7 @@ function faSetVenue(v){
   /* Location only: keep the top location tabs in step. Month and year stay Finance Approval's own (never curM or curYr). */
   if(FA_VENUES.indexOf(v)<0) return;
   faVenue=v;
+  faSummaryOn=false;
   faPendingOn=false;
   if(typeof curV!=='undefined' && curV!==v){
     curV=v;
@@ -370,6 +379,7 @@ function faSetVenue(v){
 function faFollowVenueTab(v){
   if(FA_VENUES.indexOf(v)<0) return;
   faVenue=v;
+  faSummaryOn=false;
   faPendingOn=false;
   renderFinanceApproval();
 }
@@ -604,6 +614,22 @@ function faPendingSummary(year){
   return out;
 }
 window.faPendingSummary=faPendingSummary;
+/* Every night waiting for approval, with fee, expected return and the lane (owner or super). Used by the Approval email. */
+function faPendingList(year){
+  year=year||FA_YEAR;
+  var out=[];
+  FA_VENUES.forEach(function(v){
+    faRoster(v, year, null).forEach(function(item){
+      if(!faNeedsApproval(item.r)) return;
+      var r=item.r;
+      var t=(typeof showTargets==='function')?showTargets(r):{};
+      out.push({venue:v, d:r.d, dj:String(r.dj||'').trim()||'TBD', fee:item.fee, bsT:t&&t.bs_m!=null?+t.bs_m:null, roiT:t&&t.roi_t!=null?+t.roi_t:null, lane:faForGreg(r)?'super':'owner', why:faWhyGreg(r)});
+    });
+  });
+  out.sort(function(a,b){ return a.d<b.d?-1:(a.d>b.d?1:0); });
+  return out;
+}
+window.faPendingList=faPendingList;
 function faStatusLine(venue, year, scope){
   if(!faYearOn(venue, year)) return '';
   var roster=faScopeRows(venue, year, scope);
@@ -651,6 +677,76 @@ function faQuarterHtml(venue, year, q, names){
   h+='</div>'+faTotalBar('Q'+(q+1)+' total', row.spend, row.budget, false);
   return h+'</div>';
 }
+/* The last time this DJ played with us (any location), with what it cost, what it sold and the ROI. */
+var _faDjIdx=null;
+function faDjKey(name){
+  var k=String(name||'').replace(/\s+/g,' ').trim().toUpperCase();
+  return (!k||k==='TBD'||k==='?'||k==='TBC')?'':k;
+}
+function faDjIndex(){
+  if(_faDjIdx) return _faDjIdx;
+  var idx={};
+  (typeof SCHED!=='undefined'?SCHED:[]).forEach(function(r){
+    if(!r||!r.d||r._s==='empty') return;
+    var k=faDjKey(r.dj);
+    if(!k) return;
+    if(r.bs_a==null||r.bs_a===''||!isFinite(+r.bs_a)) return;
+    (idx[k]||(idx[k]=[])).push(r);
+  });
+  Object.keys(idx).forEach(function(k){ idx[k].sort(function(a,b){ return a.d<b.d?-1:(a.d>b.d?1:0); }); });
+  _faDjIdx=idx;
+  setTimeout(function(){ _faDjIdx=null; }, 4000);
+  return idx;
+}
+function faLastShow(r){
+  var list=faDjIndex()[faDjKey(r.dj)];
+  if(!list||!list.length) return null;
+  var best=null;
+  for(var i=0;i<list.length;i++){ if(list[i].d<r.d) best=list[i]; else break; }
+  if(!best) return null;
+  var tgt=(typeof showTargets==='function')?showTargets(best):{};
+  var fee=faFee(best);
+  var sales=+best.bs_a;
+  var roi=fee>0?sales/fee:(best.roi_a!=null?+best.roi_a:null);
+  var hit=(tgt&&tgt.bs_m!=null&&isFinite(+tgt.bs_m)&&+tgt.bs_m>0)?sales>=+tgt.bs_m:(best.beat!=null&&best.beat!==''?!!+best.beat:null);
+  return {r:best, d:best.d, venue:best.v||best.venue, fee:fee, sales:sales, roi:roi, roiT:tgt&&tgt.roi_t!=null?+tgt.roi_t:null, bsT:tgt&&tgt.bs_m!=null?+tgt.bs_m:null, hit:hit};
+}
+function faRx(n){
+  if(n==null||!isFinite(+n)) return '—';
+  return (typeof rx1==='function')?rx1(+n):((Math.round(+n*10)/10)+'x');
+}
+function faShortVenue(v){
+  return String(v||'').replace('Casa Neos ','CN ').replace(' Lounge','').replace(' Beach Club',' BC');
+}
+function faDayLong(ds){
+  try{
+    return new Date(ds+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'2-digit'});
+  }catch(e){ return ds; }
+}
+/* The night in front of you: fee, and the return it is expected to bring (BS Target and ROI target). */
+function faExpectedHtml(r, fee){
+  var t=(typeof showTargets==='function')?showTargets(r):{};
+  var bs=t&&t.bs_m!=null&&isFinite(+t.bs_m)&&+t.bs_m>0?+t.bs_m:null;
+  var roi=t&&t.roi_t!=null&&isFinite(+t.roi_t)&&+t.roi_t>0?+t.roi_t:(bs&&fee>0?bs/fee:null);
+  return '<b>'+(bs!=null?$k(bs):'—')+'</b><i class="fa-sub">BS Target'+(roi!=null?' · ROI '+faRx(roi):'')+'</i>';
+}
+function faPrevHtml(r){
+  var p=faLastShow(r);
+  if(!p) return '<span class="fa-none">'+(faDjKey(r.dj)?'First time with us':'—')+'</span>';
+  var tone=p.hit===true?' fa-good':(p.hit===false?' fa-bad':'');
+  return '<b class="fa-prev'+tone+'">'+$k(p.sales)+' · '+faRx(p.roi)+'</b>'
+    +'<i class="fa-sub">'+_escHtml(faDayLong(p.d))+' · '+_escHtml(faShortVenue(p.venue))+' · fee '+(p.fee>0?$k(p.fee):'—')
+    +(p.bsT!=null?' · target '+$k(p.bsT):'')+'</i>';
+}
+function faLastYearHtml(venue, r){
+  var py=(typeof resolvePyFields==='function')?resolvePyFields(venue, r.d):null;
+  if(!py||(!py.py_dj&&py.py_bs_a==null&&py.py_fee==null)) return '<span class="fa-none">—</span>';
+  var fee=py.py_fee!=null&&isFinite(+py.py_fee)?+py.py_fee:null;
+  var sales=py.py_bs_a!=null&&isFinite(+py.py_bs_a)?+py.py_bs_a:null;
+  var roi=(fee>0&&sales!=null)?sales/fee:(py.py_roi_a!=null?+py.py_roi_a:null);
+  return '<b>'+(sales!=null?$k(sales):'—')+(roi!=null?' · '+faRx(roi):'')+'</b>'
+    +'<i class="fa-sub">'+_escHtml(String(py.py_dj||'—'))+' · fee '+(fee!=null&&fee>0?$k(fee):'—')+'</i>';
+}
 function faPendingHtml(venue, year, scope, title){
   var roster=faScopeRows(venue, year, scope);
   var rows=faMinePending(roster);
@@ -664,7 +760,7 @@ function faPendingHtml(venue, year, scope, title){
   head+='<div class="fa-pending-note">'+rows.length+' for '+who
     +(faCanApproveAll()?' <button type="button" class="fa-approve-all" data-fa="approveall" data-scope="'+_escHtml(String(scope))+'" data-venue="'+_escHtml(venue)+'" data-title="'+_escHtml(venue+(title?' · '+title:''))+'">&#10003; Approve all '+rows.length+'</button>':'')
     +'</div>';
-  var h=head+'<table class="fa-tbl"><colgroup><col class="fa-c-warn"><col class="fa-c-date"><col class="fa-c-dj"><col class="fa-c-note"><col class="fa-c-fee"><col class="fa-c-route"><col class="fa-c-act"></colgroup><thead><tr><th class="fa-warn-side"></th><th>Date</th><th>DJ</th><th>Notes</th><th>Fee</th><th>Route</th><th></th></tr></thead><tbody>';
+  var h=head+'<table class="fa-tbl fa-tbl2"><thead><tr><th class="fa-warn-side"></th><th>Date</th><th>Performance</th><th>Fee</th><th>Expected return</th><th>Previous performance<em>this DJ, last time</em></th><th>Same night last year</th><th>Route</th><th></th></tr></thead><tbody>';
   rows.forEach(function(item){
     var r=item.r;
     var uid=String(item.uid).replace(/"/g,'&quot;');
@@ -672,11 +768,14 @@ function faPendingHtml(venue, year, scope, title){
     var can=faCanDecide(r);
     var budget=faMonthBudget(r);
     var pct=budget>0?Math.round(item.fee/budget*1000)/10+'% of budget':'';
+    var note=String(r.note||'').trim();
     h+='<tr class="fa-row-warn"><td class="fa-warn-side" title="Pending approval">!</td>'
       +'<td>'+_escHtml(typeof _bpDay==='function'?_bpDay(r.d):r.d)+'</td>'
-      +'<td>'+_escHtml(String(r.dj||'').trim()||'TBD')+'</td>'
-      +'<td class="fa-note-cell">'+_escHtml(String(r.note||'').trim()||'—')+'</td>'
-      +'<td>'+(item.fee>0?$k(item.fee):'—')+(pct?'<i class="fa-pct">'+pct+'</i>':'')+'</td>'
+      +'<td><b>'+_escHtml(String(r.dj||'').trim()||'TBD')+'</b>'+(note?'<i class="fa-sub">'+_escHtml(note)+'</i>':'')+'</td>'
+      +'<td class="fa-fee"><b>'+(item.fee>0?$k(item.fee):'—')+'</b>'+(pct?'<i class="fa-sub">'+pct+'</i>':'')+'</td>'
+      +'<td class="fa-exp">'+faExpectedHtml(r, item.fee)+'</td>'
+      +'<td class="fa-prevc">'+faPrevHtml(r)+'</td>'
+      +'<td class="fa-lyc">'+faLastYearHtml(venue, r)+'</td>'
       +'<td><span class="fa-chip '+(greg?'fa-fs-wait':'fa-fs-none')+'">'+_escHtml(faWhyGreg(r))+'</span></td>';
     if(can){
       h+='<td class="fa-acts"><button type="button" class="fa-yes" data-uid="'+uid+'" data-status="Finance Approved" title="Finance Approved">&#10003;</button>'
@@ -687,6 +786,55 @@ function faPendingHtml(venue, year, scope, title){
     h+='</tr>';
   });
   return h+'</tbody></table></div>';
+}
+/* Summary: one card per location with what is scheduled, the budget and what waits for approval. */
+function faSummaryCardHtml(venue, year, names){
+  var row=faRange(venue, year, 0, 11);
+  var roster=faRoster(venue, year, null);
+  var pendingAll=roster.filter(function(item){ return faNeedsApproval(item.r); });
+  var mine=faMinePending(roster);
+  var other=pendingAll.length-mine.length;
+  var call=faCall(row.spend, row.budget, 'under');
+  var col=(typeof venueColor==='function')?venueColor(venue):{a:'#0b2e40'};
+  var chips='';
+  for(var mi=0; mi<12; mi++){
+    var n=faMinePending(faRoster(venue, year, faMm(mi))).length;
+    if(n) chips+='<button type="button" class="fa-sum-chip" data-fa="open" data-venue="'+_escHtml(venue)+'" data-month="'+mi+'">'+_escHtml(names[mi].slice(0,3))+' <b>'+n+'</b></button>';
+  }
+  var pendTxt=mine.length?('<b>'+mine.length+'</b><span>pending approval</span>'):(pendingAll.length?'<b>0</b><span>for you</span>':'<b class="fa-ok">&#10003;</b><span>all approved</span>');
+  var sub=other>0?other+' with '+(faGregView()?'Owner':'Super Owner'):'';
+  return '<section class="fa-sum-card" style="border-top:4px solid '+col.a+'">'
+    +'<button type="button" class="fa-sum-open" data-fa="open" data-venue="'+_escHtml(venue)+'" title="Open '+_escHtml(venue)+' pending approval">'
+    +'<h3>'+_escHtml(venue)+'<span>Open &rarr;</span></h3>'
+    +'<div class="fa-sum-stats">'
+    +'<div><span>Scheduled</span><b>'+faMoney(row.spend)+'</b></div>'
+    +'<div class="fa-bud"><span>Budget</span><b>'+faMoney(row.budget)+'</b></div>'
+    +'<div class="fa-sum-var'+call.tone+'"><span>'+_escHtml(call.word==='—'?'Variance':call.word)+'</span><b>'+_escHtml(call.text)+'</b></div>'
+    +'</div>'
+    +'<div class="fa-sum-pend'+(mine.length?' has':'')+'">'+pendTxt+(sub?'<i>'+_escHtml(sub)+'</i>':'')+'</div>'
+    +'</button>'
+    +(chips?'<div class="fa-sum-chips"><span>By month</span>'+chips+'</div>':'')
+    +'</section>';
+}
+function faSummaryHtml(year, names){
+  var totSpend=0, totBud=0, hasBud=false, totMine=0, totAll=0;
+  FA_VENUES.forEach(function(v){
+    var row=faRange(v, year, 0, 11);
+    var roster=faRoster(v, year, null);
+    totSpend+=row.spend;
+    if(row.budget!=null){ totBud+=row.budget; hasBud=true; }
+    totAll+=roster.filter(function(item){ return faNeedsApproval(item.r); }).length;
+    totMine+=faMinePending(roster).length;
+  });
+  var call=faCall(totSpend, hasBud?totBud:null, 'under');
+  var h='<div class="fa-sum-tot"><div><span>All locations · '+year+'</span><b>Summary</b></div>'
+    +'<div><span>Scheduled</span><b>'+faMoney(totSpend)+'</b></div>'
+    +'<div><span>Budget</span><b>'+faMoney(hasBud?totBud:null)+'</b></div>'
+    +'<div class="fa-sum-var'+call.tone+'"><span>'+_escHtml(call.word==='—'?'Variance':call.word)+'</span><b>'+_escHtml(call.text)+'</b></div>'
+    +'<div class="fa-sum-pend'+(totMine?' has':'')+'">'+(totMine?'<b>'+totMine+'</b><span>pending approval</span>':'<b class="fa-ok">&#10003;</b><span>'+(totAll?'nothing for you':'all approved')+'</span>')+'</div></div>';
+  h+='<div class="fa-sum-grid">';
+  FA_VENUES.forEach(function(v){ h+=faSummaryCardHtml(v, year, names); });
+  return h+'</div>';
 }
 function faScopeTitle(scope, names){
   if(scope==null||scope==='year'||scope==='total') return 'Full year';
@@ -713,20 +861,26 @@ function renderFinanceApproval(){
   var live=faYearOn(venue, when.year);
   var greg=faGregView();
   var names=(typeof MN_FULL!=='undefined')?MN_FULL:['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var sum=faSummaryOn;
   var sub=document.getElementById('pgSub');
   if(sub&&typeof curView!=='undefined'&&curView==='finance'){
-    sub.innerHTML='<span>'+_escHtml(venue)+' · '+(when.total?when.year:(names[when.month]+' '+when.year))+'</span>';
+    sub.innerHTML=sum?('<span>Summary · '+when.year+'</span>'):('<span>'+_escHtml(venue)+' · '+(when.total?when.year:(names[when.month]+' '+when.year))+'</span>');
   }
   var html='<div class="fa-bar">';
-  if(!when.total) html+='<button type="button" class="fa-back" data-fa="total" title="Back to the year">&#8592; Total</button>';
-  html+='<label>Location<select onchange="faSetVenue(this.value)">';
-  FA_VENUES.forEach(function(v){ html+='<option'+(v===venue?' selected':'')+'>'+_escHtml(v)+'</option>'; });
-  html+='</select></label><label>Year<select onchange="faSetYear(this.value)">';
+  if(!sum) html+='<button type="button" class="fa-back fa-back-sum" data-fa="summary" title="Back to the Summary">&#8592; Summary</button>';
+  if(!sum&&!when.total) html+='<button type="button" class="fa-back" data-fa="total" title="Back to the year">&#8592; Total</button>';
+  html+='<label>Location<select onchange="faSetLocation(this.value)">';
+  html+='<option value="__summary"'+(sum?' selected':'')+'>Summary</option><optgroup label="Entities">';
+  FA_VENUES.forEach(function(v){ html+='<option value="'+_escHtml(v)+'"'+(!sum&&v===venue?' selected':'')+'>'+_escHtml(v)+'</option>'; });
+  html+='</optgroup></select></label><label>Year<select onchange="faSetYear(this.value)">';
   [2026,2027].forEach(function(y){ html+='<option'+(y===when.year?' selected':'')+'>'+y+'</option>'; });
-  html+='</select></label><label>Month<select onchange="faSetMonth(this.value)">';
-  html+='<option value="total"'+(when.total?' selected':'')+'>Total</option>';
-  names.forEach(function(name, i){ html+='<option value="'+i+'"'+(!when.total&&i===when.month?' selected':'')+'>'+name+'</option>'; });
   html+='</select></label>';
+  if(!sum){
+    html+='<label>Month<select onchange="faSetMonth(this.value)">';
+    html+='<option value="total"'+(when.total?' selected':'')+'>Total</option>';
+    names.forEach(function(name, i){ html+='<option value="'+i+'"'+(!when.total&&i===when.month?' selected':'')+'>'+name+'</option>'; });
+    html+='</select></label>';
+  }
   if(faCanApproveAll()){
     var allN=faApproveAllCandidates(null,'year').length;
     html+='<button type="button" class="fa-approve-all fa-approve-all-top" data-fa="approveall" data-scope="all"'+(allN?'':' disabled')+' title="Approve every pending night you can decide, at all four locations">&#10003; Approve all pending ('+allN+')</button>';
@@ -738,7 +892,10 @@ function renderFinanceApproval(){
     :'Owner. You approve the nights in this list. Super Owner takes a night above $30K, and, only when the month is over budget, a night above $5K that is more than 5% of that budget.')+laneNote+'</div>';
   if(!live) html+='<div class="fa-note">Finance approval applies to 2027 performances. 2026 is shown against budget only.</div>';
   var yearRow=faRange(venue, when.year, 0, 11);
-  if(when.total){
+  if(sum){
+    html+=faSummaryHtml(when.year, names);
+  }else if(when.total){
+    if(live) html+=faPendingHtml(venue, when.year, 'year', 'Full year');
     html+='<div class="fa-fit"><div class="fa-break-hd">Guest DJ · scheduled vs budget · '+when.year+'</div><div class="fa-quarters">';
     for(var q=0;q<4;q++) html+=faQuarterHtml(venue, when.year, q, names);
     html+='</div>'+faTotalBar(when.year+' total', yearRow.spend, yearRow.budget, true)+'</div>';
@@ -755,6 +912,22 @@ function renderFinanceApproval(){
       var allScope=t.getAttribute('data-scope')||'all';
       if(allScope==='all') faApproveAll(null, 'year', 'all locations and months');
       else faApproveAll(t.getAttribute('data-venue'), allScope, t.getAttribute('data-title'));
+      return;
+    }
+    if(t.getAttribute('data-fa')==='summary'){ faOpenSummary(); renderFinanceApproval(); return; }
+    if(t.getAttribute('data-fa')==='open'){
+      var ov=t.getAttribute('data-venue'), om=t.getAttribute('data-month');
+      if(FA_VENUES.indexOf(ov)>=0){
+        faSummaryOn=false;
+        faVenue=ov;
+        faMonth=(om!=null&&om!=='')?+om:null;
+        faPendingOn=false;
+        if(typeof curV!=='undefined' && curV!==ov){
+          curV=ov;
+          try{ if(typeof buildVenTabs==='function') buildVenTabs(); if(typeof updateTopbarLogo==='function') updateTopbarLogo(curV); if(typeof buildSidebar==='function') buildSidebar(); }catch(eT){}
+        }
+        renderFinanceApproval();
+      }
       return;
     }
     if(t.getAttribute('data-fa')==='total'){ faSetMonth('total'); return; }

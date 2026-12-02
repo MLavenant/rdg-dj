@@ -3218,3 +3218,55 @@ tr.ib-landed>td{background-image:linear-gradient(rgba(37,99,235,.10),rgba(37,99,
 .nd-up{color:#15803d;font-weight:700}
 .nd-dn{color:#b91c1c;font-weight:700}
 .nd-detwrap{position:sticky;left:14px;width:max-content;max-width:calc(100vw - 340px)}
+/* Finance Approval: Summary + wider pending table */
+.fa-back-sum{background:#fff;color:#0b2e40}
+.fa-sum-tot{display:grid;grid-template-columns:1.1fr repeat(3,1fr) 1fr;gap:10px;align-items:stretch;background:#0b2e40;color:#fff;border-radius:12px;padding:12px 16px}
+.fa-sum-tot>div{display:flex;flex-direction:column;justify-content:center}
+.fa-sum-tot span{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
+.fa-sum-tot b{font-size:22px;font-weight:850;line-height:1.1}
+.fa-sum-tot .fa-good b{color:#86efac}
+.fa-sum-tot .fa-bad b{color:#fca5a5}
+.fa-sum-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.fa-sum-card{display:flex;flex-direction:column;gap:8px;background:#fff;border:1px solid #e4dfd8;border-radius:12px;padding:12px 14px}
+.fa-sum-open{display:flex;flex-direction:column;gap:10px;width:100%;margin:0;padding:0;border:0;background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.fa-sum-open:hover h3 span{opacity:1}
+.fa-sum-card h3{display:flex;align-items:baseline;justify-content:space-between;margin:0;font-size:16px;font-weight:850;color:#0b2e40}
+.fa-sum-card h3 span{font-size:12px;font-weight:750;color:#b45309;opacity:.6}
+.fa-sum-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fa-sum-stats>div{background:#f8fafc;border-radius:10px;padding:8px 10px}
+.fa-sum-stats>.fa-bud{background:#fff3bf}
+.fa-sum-stats span{display:block;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#64748b}
+.fa-sum-stats b{display:block;margin-top:2px;font-size:20px;line-height:1.1}
+.fa-sum-var.fa-good{background:#f0fdf4!important}
+.fa-sum-var.fa-bad{background:#fef2f2!important}
+.fa-sum-var.fa-good b{color:#166534}
+.fa-sum-var.fa-bad b{color:#b91c1c}
+.fa-sum-pend{display:flex;align-items:baseline;gap:8px;padding:10px 12px;border-radius:10px;background:#f1f5f9;color:#475569}
+.fa-sum-pend b{font-size:28px;font-weight:900;line-height:1}
+.fa-sum-pend span{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.fa-sum-pend i{margin-left:auto;font-style:normal;font-size:11px;font-weight:700;color:#64748b}
+.fa-sum-pend.has{background:#fef3c7;color:#92400e}
+.fa-sum-pend .fa-ok{color:#166534}
+.fa-sum-tot .fa-sum-pend{background:rgba(255,255,255,.12);color:#fff}
+.fa-sum-tot .fa-sum-pend.has{background:#f59e0b;color:#1f1300}
+.fa-sum-tot .fa-sum-pend b{font-size:26px;color:inherit}
+.fa-sum-tot .fa-sum-pend span{opacity:1}
+.fa-sum-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fa-sum-chips>span{font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#64748b;margin-right:2px}
+.fa-sum-chip{border:1px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:999px;padding:2px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.fa-sum-chip b{margin-left:3px;font-weight:900}
+.fa-sum-chip:hover{background:#fef3c7}
+.fa-tbl2{table-layout:auto}
+.fa-tbl2 th,.fa-tbl2 td{white-space:normal;overflow:visible;text-overflow:clip;vertical-align:top}
+.fa-tbl2 th em{display:block;font-style:normal;font-size:9px;font-weight:700;letter-spacing:.02em;text-transform:none;color:#94a3b8}
+.fa-tbl2 td b{display:block;font-size:14px}
+.fa-tbl2 .fa-sub{display:block;font-style:normal;font-size:11px;font-weight:650;color:#64748b;margin-top:1px}
+.fa-tbl2 .fa-exp b{color:#0b2e40}
+.fa-tbl2 .fa-prev.fa-good{color:#166534}
+.fa-tbl2 .fa-prev.fa-bad{color:#b91c1c}
+.fa-tbl2 .fa-none{font-size:12px;color:#94a3b8}
+.fa-tbl2 td.fa-acts{white-space:nowrap}
+@media(max-width:900px){.fa-sum-tot{grid-template-columns:1fr 1fr}}
+.fa-sum-tot .fa-sum-var{background:transparent!important}
+.fa-sum-tot .fa-sum-var.fa-good b{color:#86efac}
+.fa-sum-tot .fa-sum-var.fa-bad b{color:#fca5a5}

@@ -17,14 +17,17 @@ function rdgApplyDeepLink(){
     if(typeof buildSidebar==='function') buildSidebar();
   }
   if(view==='finance'){
-    if(venue && typeof FA_VENUES!=='undefined' && FA_VENUES.indexOf(venue)>=0) faVenue=venue;
+    if(venue && typeof FA_VENUES!=='undefined' && FA_VENUES.indexOf(venue)>=0){ faVenue=venue; faSummaryOn=false; }
+    else if(typeof faOpenSummary==='function') faOpenSummary();
     if(year && (+year===2026 || +year===2027)) faYear=+year;
     if(month!=null && month!==''){
       faMonth=(month==='total')?null:(+month>=0 && +month<=11?+month:null);
     }
     faPendingOn=false;
   }
+  window._faKeepView=!!(view==='finance' && venue);
   if(typeof setView==='function') setView(view);
+  window._faKeepView=false;
   if(curView===view){
     window._rdgDeepDone=true;
     /* Same view, but a signed-out first paint may have been blocked from the data. Paint again once. */
@@ -215,6 +218,8 @@ function setView(v) {
   if(v==='ebitda' && !unlockEbitdaAccess()) return;
   if(v==='access' && (typeof signInIsOwner!=='function' || !signInIsOwner())) return;
   closeMobileNav();
+  /* Finance Approval opens on its Summary, unless an email link named a location. */
+  if(v==='finance' && curView!=='finance' && !window._faKeepView && typeof faOpenSummary==='function') faOpenSummary();
   if(signInIsApUser() && v!=='resident' && v!=='accounting' && v!=='inbox' && !(v==='system' && typeof signInSettingsAlways==='function' && signInSettingsAlways())) v='resident';
   curView = v;
   placeYearControl();
@@ -1596,10 +1601,12 @@ function clearGlobalCalChrome(){
 function renderKPIs() {
   var kpiEl=document.getElementById('kpis');
   var banner=document.getElementById('calBudgetBanner');
-  if(curView==='leaderboard'||curView==='budget'||curView==='rolling'||curView==='data'){
+  if(curView==='leaderboard'||curView==='budget'||curView==='rolling'||curView==='data'||curView==='finance'){
     clearGlobalCalChrome();
     if(curView==='leaderboard'){
       document.getElementById('pgSub').innerHTML = '<span>ROI Ranking · '+(typeof _lbFilterLabel==='function'?_lbFilterLabel():'all venues')+'</span>';
+    } else if(curView==='finance'){
+      /* Finance Approval writes its own subtitle. */
     } else if(curView==='data'){
       document.getElementById('pgSub').innerHTML = '<span>DATA</span>';
     } else if(curView==='rolling'){
