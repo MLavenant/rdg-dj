@@ -263,7 +263,7 @@ function ndTierCell(row, t){
     if(x.minPerTable) h+='<span class="nd-min">min '+ndMoney(+x.minPerTable)+'</span>';
   }
   if(f){
-    h+='<span class="nd-fv">FV '+(+f.tables||0)+' @ '+ndMoney((+f.tables>0)?(+f.price/+f.tables):0)+(f.below?' · '+f.below+' below min':'')+'</span>';
+    h+='<span class="nd-fv">FV '+(+f.tables||0)+' @ '+ndMoney((+f.tables>0)?(+f.price/+f.tables):0)+(f.below?' · '+f.below+' below min':'')+(f.comp?' · '+f.comp+' comp':'')+'</span>';
   }
   return h+'</td>';
 }
@@ -289,7 +289,7 @@ function ndRowHtml(row, tiers, colspan){
   h+='<td class="nd-fvc">'+(row.lead!=null?row.lead:'-')+'</td>';
   h+='<td class="nd-fvc">'+(row.fv?(row.fvBelow||0):'-')+'</td>';
   h+='</tr>';
-  if(_ndOpen[row.key]) h+='<tr class="nd-detail"><td colspan="'+colspan+'" id="ndDet_'+row.key+'">'+ndDetailHtml(row)+'</td></tr>';
+  if(_ndOpen[row.key]) h+='<tr class="nd-detail"><td colspan="'+colspan+'" id="ndDet_'+row.key+'"><div class="nd-detwrap">'+ndDetailHtml(row)+'</div></td></tr>';
   return h;
 }
 function ndDetailHtml(row){
@@ -316,9 +316,9 @@ function ndDetailHtml(row){
   var h='<table class="nd-dtl"><thead><tr><th>Table</th><th>Tier</th><th>Minimum</th><th>FourVenues sold at</th><th>Sold on</th><th>Toast actual</th><th>Toast vs FourVenues</th></tr></thead><tbody>';
   list.forEach(function(o){
     var minv=(row.tiers[o.tier]&&row.tiers[o.tier].minPerTable)||(row.fvTiers[o.tier]&&row.fvTiers[o.tier].min)||null;
-    var diff=(o.toast!=null&&o.fv!=null)?(o.toast-o.fv):null;
+    var diff=(o.toast!=null&&o.fv!=null&&o.fv>0)?(o.toast-o.fv):null;
     h+='<tr><td><b>'+ndEsc(o.t)+'</b></td><td>'+ndEsc(o.tier)+'</td><td>'+ndMoney(minv)+'</td>'
-      +'<td>'+(o.fv!=null?ndMoney(o.fv):'-')+(o.fv!=null&&minv&&o.fv<minv?' <span class="nd-bad">below min</span>':'')+'</td>'
+      +'<td>'+(o.fv!=null?(o.fv>0?ndMoney(o.fv):'comp'):'-')+(o.fv>0&&minv&&o.fv<minv?' <span class="nd-bad">below min</span>':'')+'</td>'
       +'<td>'+(o.created?ndStamp(o.created):'-')+'</td>'
       +'<td>'+(o.toast!=null?ndMoney(o.toast):'-')+'</td>'
       +'<td class="'+(diff==null?'':(diff>=0?'nd-up':'nd-dn'))+'">'+(diff==null?'-':((diff>=0?'+':'-')+ndMoney(Math.abs(diff))))+'</td></tr>';

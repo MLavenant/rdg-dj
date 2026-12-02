@@ -3217,3 +3217,4 @@ tr.ib-landed>td{background-image:linear-gradient(rgba(37,99,235,.10),rgba(37,99,
 .nd-bad{color:#b91c1c;font-size:9px;font-weight:800}
 .nd-up{color:#15803d;font-weight:700}
 .nd-dn{color:#b91c1c;font-weight:700}
+.nd-detwrap{position:sticky;left:14px;width:max-content;max-width:calc(100vw - 340px)}
