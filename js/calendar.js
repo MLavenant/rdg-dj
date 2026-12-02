@@ -5004,21 +5004,32 @@ function _baselAfternoonBullets(){
   var m = _baselAfternoonModel();
   if(!m) return '';
   function money(n){ return '$'+Math.round(+n||0).toLocaleString(); }
-  function plain(v, label){
-    var f = _fcastDeltaTxt(v);
-    return '<span style="color:'+f.c+';font-weight:700">'+f.s+'</span> '+label;
+  /* Only real changes are listed; a zero (or unknown) change is left out. */
+  function changed(v){ return v!=null && isFinite(v) && Math.round(v)!==0; }
+  function parts(dBod, dPrev){
+    var out = [];
+    [[dBod,'vs this morning'],[dPrev,'vs yesterday']].forEach(function(x){
+      if(!changed(x[0])) return;
+      var f = _fcastDeltaTxt(x[0]);
+      out.push('<span style="color:'+f.c+';font-weight:700">'+f.s+'</span> '+x[1]);
+    });
+    return out;
   }
   var h = '<ul style="margin:10px 0 0;padding-left:20px">';
   m.venues.forEach(function(v){
-    h += '<li style="margin:0 0 10px"><b>'+v.name+'</b>: '+money(v.rev)+' now ('+plain(v.sum.dBod,'vs this morning')+', '+plain(v.sum.dPrev,'vs yesterday')+')';
+    var vp = parts(v.sum.dBod, v.sum.dPrev);
+    h += '<li style="margin:0 0 10px"><b>'+v.name+'</b>: '+money(v.rev)+' now'+(vp.length ? ' ('+vp.join(', ')+')' : ' (no change)');
     v.items.forEach(function(it){
-      h += '<br>&nbsp;&nbsp;&bull; '+_baselDayLabel(it.date)+': '+money(it.rev)+' ('
-        + plain(it.bod!=null ? it.rev-it.bod : null,'vs this morning')+', '
-        + plain(it.prev!=null ? it.rev-it.prev : null,'vs yesterday')+')';
+      var ip = parts(it.bod!=null ? it.rev-it.bod : null, it.prev!=null ? it.rev-it.prev : null);
+      if(!ip.length) return;
+      h += '<br>&nbsp;&nbsp;&bull; '+_baselDayLabel(it.date)+': '+money(it.rev)+' ('+ip.join(', ')+')';
     });
     h += '</li>';
   });
+  var tp = parts(m.sum.dBod, m.sum.dPrev);
   h += '</ul>';
+  h += '<div style="margin:4px 0 0;padding-top:8px;border-top:1px solid #d1d5db"><b>Total, all locations</b>: <b>'+money(m.rev)+'</b> now'
+    + (tp.length ? ' ('+tp.join(', ')+')' : ' (no change)') + '</div>';
   return h;
 }
 
