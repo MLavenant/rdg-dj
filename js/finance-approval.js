@@ -623,7 +623,8 @@ function faPendingList(year){
       if(!faNeedsApproval(item.r)) return;
       var r=item.r;
       var t=(typeof showTargets==='function')?showTargets(r):{};
-      out.push({venue:v, d:r.d, dj:String(r.dj||'').trim()||'TBD', fee:item.fee, bsT:t&&t.bs_m!=null?+t.bs_m:null, roiT:t&&t.roi_t!=null?+t.roi_t:null, lane:faForGreg(r)?'super':'owner', why:faWhyGreg(r)});
+      var fi=(typeof fiscalInfoForDate==='function')?fiscalInfoForDate(r.d):null;
+      out.push({mi:fi&&fi.monthIndex!=null?fi.monthIndex:+String(r.d).slice(5,7)-1, venue:v, d:r.d, dj:String(r.dj||'').trim()||'TBD', fee:item.fee, bsT:t&&t.bs_m!=null?+t.bs_m:null, roiT:t&&t.roi_t!=null?+t.roi_t:null, lane:faForGreg(r)?'super':'owner', why:faWhyGreg(r)});
     });
   });
   out.sort(function(a,b){ return a.d<b.d?-1:(a.d>b.d?1:0); });
