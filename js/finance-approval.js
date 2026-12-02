@@ -591,10 +591,12 @@ function faApproveAll(venue, scope, label){
 
 /* Pending approvals by month and location. The weekly Approval email reads this from the live dashboard,
    so it uses the same rules as this page (a fee under $5,000 never waits; Owner and Super Owner lanes). */
-function faPendingSummary(year){
+/* A night whose DJ is not named yet (TBD) still shows as pending in the app, but never triggers the Super Owner email. */
+function faIsTbdDj(r){ var k=String((r&&r.dj)||'').trim().toUpperCase(); return !k||k==='TBD'||k==='TBC'||k==='?'; }
+function faPendingSummary(year, forEmail){
   year=year||FA_YEAR;
   var names=(typeof MN_FULL!=='undefined')?MN_FULL:['January','February','March','April','May','June','July','August','September','October','November','December'];
-  var out={year:year, venues:FA_VENUES.slice(), total:0, owner:0, superOwner:0, months:[]};
+  var out={year:year, venues:FA_VENUES.slice(), total:0, owner:0, superOwner:0, tbdHeld:0, months:[]};
   for(var mi=0; mi<12; mi++){
     var mm=faMm(mi);
     var row={index:mi, name:names[mi], total:0, owner:0, superOwner:0, venues:{}};
@@ -602,6 +604,7 @@ function faPendingSummary(year){
       var cell={pending:0, owner:0, superOwner:0};
       faRoster(v, year, mm).forEach(function(item){
         if(!faNeedsApproval(item.r)) return;
+        if(forEmail && faForGreg(item.r) && faIsTbdDj(item.r)){ out.tbdHeld++; return; }
         cell.pending++;
         if(faForGreg(item.r)) cell.superOwner++; else cell.owner++;
       });
@@ -615,13 +618,14 @@ function faPendingSummary(year){
 }
 window.faPendingSummary=faPendingSummary;
 /* Every night waiting for approval, with fee, expected return and the lane (owner or super). Used by the Approval email. */
-function faPendingList(year){
+function faPendingList(year, forEmail){
   year=year||FA_YEAR;
   var out=[];
   FA_VENUES.forEach(function(v){
     faRoster(v, year, null).forEach(function(item){
       if(!faNeedsApproval(item.r)) return;
       var r=item.r;
+      if(forEmail && faForGreg(r) && faIsTbdDj(r)) return;
       var t=(typeof showTargets==='function')?showTargets(r):{};
       var fi=(typeof fiscalInfoForDate==='function')?fiscalInfoForDate(r.d):null;
       out.push({mi:fi&&fi.monthIndex!=null?fi.monthIndex:+String(r.d).slice(5,7)-1, venue:v, d:r.d, dj:String(r.dj||'').trim()||'TBD', fee:item.fee, bsT:t&&t.bs_m!=null?+t.bs_m:null, roiT:t&&t.roi_t!=null?+t.roi_t:null, lane:faForGreg(r)?'super':'owner', why:faWhyGreg(r)});
