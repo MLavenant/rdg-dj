@@ -4124,6 +4124,7 @@ function _buildForecastFlashEmailPack(opts){
       document.body.classList.remove('printing-forecast');
       var html='<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1c1c1e;line-height:1.5">';
       html+='<p>Hi team,</p>';
+      try{ html+=_baselActualBsTableHtml(); }catch(eAb){ console.warn('Basel actual BS table failed', eAb); }
       if(pm){
         html+='<p>Please find below our BASEL Tracker update as of <b>'+todayLabel+'</b>, by location and by day.</p>';
         html+='<p>We will be sending a second flash to compare the morning flash sales as well as yesterday, to track traction.</p>';
@@ -4964,6 +4965,49 @@ function _baselAfternoonHtml(){
   h += '</div>';
   h += '<div class="bsl-muted" style="font-size:10px">morning = first FourVenues sync today &middot; yesterday = first sync yesterday &middot; nights with no bookings then count as $0.</div>';
   h += '</div>';
+  return h;
+}
+/** Toast actual bottle service for one venue night (finished nights from the schedule, tonight from the live feed). */
+function _baselActualBs(venue, date){
+  var live=window._liveNight;
+  if(live && live.date===date && live.salesByVenue && live.salesByVenue[venue]!=null && +live.salesByVenue[venue]>0) return +live.salesByVenue[venue];
+  var row=(typeof SCHED!=='undefined'?SCHED:[]).find(function(r){ return r && (r.v||r.venue)===venue && r.d===date; });
+  return row && row.bs_a!=null && +row.bs_a>0 ? +row.bs_a : null;
+}
+/** Small email table: ACTUAL bottle service per location and Basel day, plus totals. Plain HTML for the email body. */
+function _baselActualBsTableHtml(){
+  var m=_baselAfternoonModel();
+  if(!m) return '';
+  var dates=[];
+  m.venues.forEach(function(v){ v.items.forEach(function(it){ if(dates.indexOf(it.date)<0) dates.push(it.date); }); });
+  dates.sort();
+  if(!dates.length) return '';
+  function money(n){ return '$'+Math.round(+n||0).toLocaleString(); }
+  var th='padding:5px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-size:12px;text-align:right;white-space:nowrap';
+  var td='padding:5px 10px;border:1px solid #d1d5db;font-size:13px;text-align:right;white-space:nowrap';
+  var colTot=dates.map(function(){ return null; });
+  var grand=null;
+  var h='<div style="margin:8px 0 14px"><div style="font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#48484a;margin-bottom:4px">BASEL \u00b7 Actual BS (Toast)</div>'
+    +'<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Segoe UI,Arial,sans-serif"><tr>'
+    +'<th style="'+th+';text-align:left">Location</th>'
+    +dates.map(function(d){ return '<th style="'+th+'">'+_baselDayLabel(d)+'</th>'; }).join('')
+    +'<th style="'+th+'">Total</th></tr>';
+  m.venues.forEach(function(v){
+    var tot=null;
+    var cells=dates.map(function(d, i){
+      var has=v.items.some(function(it){ return it.date===d; });
+      if(!has) return '<td style="'+td+';color:#c7c7cc">\u2013</td>';
+      var a=_baselActualBs(v.name, d);
+      if(a!=null){ tot=(tot||0)+a; colTot[i]=(colTot[i]||0)+a; }
+      return '<td style="'+td+(a==null?';color:#8e8e93':';font-weight:700')+'">'+(a==null?'\u2014':money(a))+'</td>';
+    }).join('');
+    if(tot!=null) grand=(grand||0)+tot;
+    h+='<tr><td style="'+td+';text-align:left;font-weight:700;color:'+v.color+'">'+v.short+'</td>'+cells
+      +'<td style="'+td+';font-weight:800">'+(tot==null?'\u2014':money(tot))+'</td></tr>';
+  });
+  h+='<tr><td style="'+td+';text-align:left;font-weight:800;background:#f9fafb">All locations</td>'
+    +colTot.map(function(t){ return '<td style="'+td+';font-weight:800;background:#f9fafb">'+(t==null?'\u2014':money(t))+'</td>'; }).join('')
+    +'<td style="'+td+';font-weight:800;background:#f9fafb">'+(grand==null?'\u2014':money(grand))+'</td></tr></table></div>';
   return h;
 }
 /** One bullet per location for the afternoon email: total, then each day, vs this morning and yesterday. */
