@@ -4031,7 +4031,7 @@ function _buildForecastFlashEmailPack(opts){
     var d=new Date();
     return (d.getMonth()+1)+'/'+d.getDate()+'/'+d.getFullYear();
   })();
-  var subject=pm ? 'Update BASEL TRACKER FLASH' : 'DJ Booking Performance Flash : Week '+weekNum;
+  var subject=pm ? 'LATE NIGHT BASEL TRACKER FLASH' : 'DJ Booking Performance Flash : Week '+weekNum;
   var toList=(opts.to && opts.to.length) ? opts.to.slice() : _FCAST_EMAIL_TO.slice();
   var ccList=(opts.cc!=null) ? opts.cc.slice() : _FCAST_EMAIL_CC.slice();
 
