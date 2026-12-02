@@ -176,6 +176,17 @@ function ndRowsFor(venue, recMap){
   return Object.keys(rows).map(function(k){ return ndBuildRow(rows[k]); })
     .sort(function(a,b){ return a.date<b.date?1:(a.date>b.date?-1:0); });
 }
+/* Only real floor-plan tables count: Cabana/Deck (Beach Club), Booths/Seating (MILA), Lounge bar (CN Lounge) and tables off the plan ("Other") are left out. */
+function ndSkipTier(venue, tier){
+  if(tier==='Other') return true;
+  var ex=(typeof _vipExcludedTiers==='function')?_vipExcludedTiers(venue):[];
+  return ex.indexOf(tier)>=0;
+}
+function ndPlanOnly(venue, map){
+  var o={};
+  Object.keys(map||{}).forEach(function(k){ if(!ndSkipTier(venue,k)) o[k]=map[k]; });
+  return o;
+}
 function ndBuildRow(x){
   var rec=x.rec||{}, r=x.sched;
   var saved=rec.final===true;
@@ -194,15 +205,22 @@ function ndBuildRow(x){
   out.beat=(out.bsA!=null&&out.bsT!=null)?(out.bsA>=out.bsT):null;
   var t=rec.toast||null;
   out.toast=t;
-  out.tablesSold=t?ndNum(t.tablesSold):null;
-  out.avgTable=(out.tablesSold>0&&out.bsA!=null)?out.bsA/out.tablesSold:null;
-  out.tiers=(t&&t.tiers)||{};
+  out.tiers=ndPlanOnly(x.venue,(t&&t.tiers)||{});
+  var soldN=0, soldSales=0, anyTier=false;
+  Object.keys(out.tiers).forEach(function(k){
+    var q=out.tiers[k]; anyTier=true;
+    soldN+=+q.soldTables||+q.sold||0; soldSales+=+q.totalSales||+q.sales||0;
+  });
+  out.tablesSold=t?(anyTier?soldN:ndNum(t.tablesSold)):null;
+  out.avgTable=(out.tablesSold>0&&anyTier)?soldSales/out.tablesSold:((out.tablesSold>0&&out.bsA!=null)?out.bsA/out.tablesSold:null);
   var f=rec.fv||null;
   out.fv=f;
-  out.fvTables=f?ndNum(f.tables):null;
-  out.fvPrice=f?ndNum(f.price):null;
+  out.fvTiers=ndPlanOnly(x.venue,(f&&f.byTier)||{});
+  var fvT=0, fvP=0, fvAny=false;
+  Object.keys(out.fvTiers).forEach(function(k){ fvAny=true; fvT+=+out.fvTiers[k].tables||0; fvP+=+out.fvTiers[k].price||0; });
+  out.fvTables=f?(fvAny?fvT:ndNum(f.tables)):null;
+  out.fvPrice=f?(fvAny?fvP:ndNum(f.price)):null;
   out.fvAvg=(out.fvTables>0&&out.fvPrice!=null)?out.fvPrice/out.fvTables:null;
-  out.fvTiers=(f&&f.byTier)||{};
   out.fvBelow=0;
   Object.keys(out.fvTiers).forEach(function(k){ out.fvBelow+=+out.fvTiers[k].below||0; });
   out.lead=null;
@@ -298,10 +316,11 @@ function ndDetailHtml(row){
   var tt=(d.toast&&d.toast.tableTier)||{}, ts=(d.toast&&d.toast.tables)||{};
   var bookings=(d.fv&&d.fv.bookings)||[];
   var byTable={};
-  Object.keys(ts).forEach(function(t){ byTable[t]={t:t, tier:tt[t]||'Other', toast:+ts[t]}; });
+  Object.keys(ts).forEach(function(t){ if(ndSkipTier(row.venue, tt[t]||'Other')) return; byTable[t]={t:t, tier:tt[t]||'Other', toast:+ts[t]}; });
   bookings.forEach(function(b){
     if(!(b.status&&/accepted|not-?completed/i.test(String(b.status).replace(/_/g,'-')))) return;
     (b.spaces||[]).forEach(function(s,i){
+      if(!byTable[s] && ndSkipTier(row.venue, (b.tiers&&b.tiers[i])||'Other')) return;
       var o=byTable[s]||(byTable[s]={t:s, tier:(b.tiers&&b.tiers[i])||'Other', toast:null});
       o.fv=(o.fv||0)+(+b.perTable||0); o.created=b.created||o.created||null; o.channel=b.channel||'';
     });
@@ -384,7 +403,7 @@ function renderData(skipLoad){
       host.innerHTML=h+'<div class="empty">No nights for this selection.</div>';
       return;
     }
-    h+='<div class="nd-note">ROI Target and BS Target are saved the night they are played and do not change with Venue ROI Rules. Tables and tiers come from Toast. FourVenues columns show what each table sold for and when it was sold. Click a night for its table list.</div>';
+    h+='<div class="nd-note">ROI Target and BS Target are saved the night they are played and do not change with Venue ROI Rules. Only floor-plan tables are counted (no Cabana, Deck, Booths, Seating or bar tables). BS Actual is still the full night total. FourVenues columns show what each table sold for and when it was sold. Click a night for its table list.</div>';
     h+='<div class="nd-wrap"><table class="nd-tbl">'+ndHeaderHtml(tiers)+'<tbody>';
     rows.forEach(function(r){ h+=ndRowHtml(r,tiers,colspan); });
     h+='</tbody></table></div>';

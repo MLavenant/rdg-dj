@@ -431,16 +431,16 @@ function bgtCompareCell(actual, target, prior, favorableWhen, forecast, kind, no
 }
 /* Four lines: this year's Budget and actual, last year's Budget and actual. */
 function bgtCompare4Lines(){
-  return [{t:bgtYear+' Budget',cls:'bgt-row-tgt'},{t:String(bgtYear)},{t:(+bgtYear-1)+' Budget',cls:'bgt-row-pyb'},{t:String(+bgtYear-1),cls:'bgt-row-py'}];
+  return [{t:String(bgtYear)},{t:bgtYear+' Budget',cls:'bgt-row-tgt'},{t:String(+bgtYear-1),cls:'bgt-row-py'},{t:(+bgtYear-1)+' Budget',cls:'bgt-row-pyb'}];
 }
 function bgtCompare4Cell(b, a, pb, pa, favorableWhen){
   var variance=(a!=null&&b!=null)?(favorableWhen==='under'?(b-a):(a-b)):null;
   var tone=variance==null?'':(variance>=0?' pos':' neg');
   return '<div class="bgt-monthly-cell bgt-trio-cell"><div class="bgt-trio">'
-    +bgtValueRow(bgtMoney1(b), '', 'bgt-row-tgt', '')
     +bgtValueRow(bgtMoney1(a), 'bgt-trio-act'+tone, '', bgtMove(a, b, favorableWhen))
-    +bgtValueRow(bgtMoney1(pb), '', 'bgt-row-pyb', '')
+    +bgtValueRow(bgtMoney1(b), '', 'bgt-row-tgt', '')
     +bgtValueRow(bgtMoney1(pa), '', 'bgt-row-py', bgtMove(pa, pb, favorableWhen))
+    +bgtValueRow(bgtMoney1(pb), '', 'bgt-row-pyb', '')
     +'</div></div>';
 }
 function bgtMarginPyCell(actual, prior){
