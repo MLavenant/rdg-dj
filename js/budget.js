@@ -429,6 +429,20 @@ function bgtCompareCell(actual, target, prior, favorableWhen, forecast, kind, no
     +bgtValueRow(fmt(prior), '', 'bgt-row-py', bgtMove(actual, prior, favorableWhen))
     +'</div></div>';
 }
+/* Four lines: this year's Budget and actual, last year's Budget and actual. */
+function bgtCompare4Lines(){
+  return [{t:bgtYear+' Budget',cls:'bgt-row-tgt'},{t:String(bgtYear)},{t:(+bgtYear-1)+' Budget',cls:'bgt-row-pyb'},{t:String(+bgtYear-1),cls:'bgt-row-py'}];
+}
+function bgtCompare4Cell(b, a, pb, pa, favorableWhen){
+  var variance=(a!=null&&b!=null)?(favorableWhen==='under'?(b-a):(a-b)):null;
+  var tone=variance==null?'':(variance>=0?' pos':' neg');
+  return '<div class="bgt-monthly-cell bgt-trio-cell"><div class="bgt-trio">'
+    +bgtValueRow(bgtMoney1(b), '', 'bgt-row-tgt', '')
+    +bgtValueRow(bgtMoney1(a), 'bgt-trio-act'+tone, '', bgtMove(a, b, favorableWhen))
+    +bgtValueRow(bgtMoney1(pb), '', 'bgt-row-pyb', '')
+    +bgtValueRow(bgtMoney1(pa), '', 'bgt-row-py', bgtMove(pa, pb, favorableWhen))
+    +'</div></div>';
+}
 function bgtMarginPyCell(actual, prior){
   var variance=(actual!=null&&prior!=null)?Math.round((actual-prior)*10)/10:null;
   var tone=variance==null?'':(variance<=0?' pos':' neg');
@@ -451,6 +465,7 @@ function renderBudgetFinancialTable(){
   h+='<div class="bgt-monthly-grid">'+bgtMonthCellHeader();
 
   var bsA=0, bsT=0, bsP=0, hasBsA=false, hasBsT=false, hasBsP=false;
+  var bsTP=0, hasBsTP=false, gTP=0, hasGTP=false;
   var gA=0, gT=0, gP=0, gF=0, hasGA=false, hasGT=false, hasGP=false, hasGF=false;
   var gPAll=0, hasGPAll=false, gAAll=0, hasGAAll=false;
   var months=[];
@@ -477,29 +492,33 @@ function renderBudgetFinancialTable(){
     if(inTotal&&bs.actual!=null){ bsA+=bs.actual; hasBsA=true; }
     if(inTotal&&bs.target!=null){ bsT+=bs.target; hasBsT=true; }
     if(inTotal&&bsPy.actual!=null){ bsP+=bsPy.actual; hasBsP=true; }
+    if(inTotal&&bsPy.target!=null){ bsTP+=bsPy.target; hasBsTP=true; }
+    if(inTotal&&guestPyAll.target!=null){ gTP+=guestPyAll.target; hasGTP=true; }
     if(inTotal&&guest.actual!=null){ gA+=guest.actual; hasGA=true; }
     if(inTotal&&guest.forecast!=null){ gF+=guest.forecast; hasGF=true; }
     if(inTotal&&guestAll.target!=null){ gT+=guestAll.target; hasGT=true; }
     if(inTotal&&guestPy.actual!=null){ gP+=guestPy.actual; hasGP=true; }
     if(inTotal&&gPyAllFees!=null){ gPAll+=gPyAllFees; hasGPAll=true; }
     if(inTotal&&gAllFees!=null){ gAAll+=gAllFees; hasGAAll=true; }
-    months.push({bs:bs, bsPy:bsPy, guest:guest, guestPy:guestPy, guestAll:guestAll, gPyAllFees:gPyAllFees, mm:mm, cut:cut, inTotal:inTotal});
+    months.push({bs:bs, bsPy:bsPy, guest:guest, guestPy:guestPy, guestAll:guestAll, guestPyAll:guestPyAll, gPyAllFees:gPyAllFees, mm:mm, cut:cut, inTotal:inTotal});
   }
   if(openNote){
     h=h.replace('GUEST DJ PERFORMANCE</b>','GUEST DJ PERFORMANCE</b><span>'+openNote+'</span>');
   }
 
-  h+=bgtLabelCell('Bottle Service Sales', 'Open month through today', bgtCompareLines('perf'));
+  /* Budget = the BS Target of each night. The year row = Toast actual. */
+  h+=bgtLabelCell('Bottle Service Sales', 'Budget = BS target · open month through today', bgtCompare4Lines());
   months.forEach(function(row){
-    h+=bgtCompareCell(row.bs.actual, row.bs.target, row.bsPy.actual, 'over', null, null, true);
+    h+=bgtCompare4Cell(row.bs.target, row.bs.actual, row.bsPy.target, row.bsPy.actual, 'over');
   });
-  h+=bgtCompareCell(hasBsA?bsA:null, hasBsT?bsT:null, hasBsP?bsP:null, 'over', null, null, true);
+  h+=bgtCompare4Cell(hasBsT?bsT:null, hasBsA?bsA:null, hasBsTP?bsTP:null, hasBsP?bsP:null, 'over');
 
-  h+=bgtLabelCell('Guest DJ', 'Full calendar, played and scheduled', bgtCompareLines('perf'));
+  /* Budget = the Guest DJ budget. The year row = the Guest DJ calendar (played and scheduled). */
+  h+=bgtLabelCell('Guest DJ', 'Budget vs Guest DJ calendar, played and scheduled', bgtCompare4Lines());
   months.forEach(function(row){
-    h+=bgtCompareCell(bgtGuestAllFees(row.guestAll), row.guestAll.target, row.gPyAllFees, 'under', null, null, true);
+    h+=bgtCompare4Cell(row.guestAll.target, bgtGuestAllFees(row.guestAll), row.guestPyAll.target, row.gPyAllFees, 'under');
   });
-  h+=bgtCompareCell(hasGAAll?gAAll:null, hasGT?gT:null, hasGPAll?gPAll:null, 'under', null, null, true);
+  h+=bgtCompare4Cell(hasGT?gT:null, hasGAAll?gAAll:null, hasGTP?gTP:null, hasGPAll?gPAll:null, 'under');
 
   h+=bgtLabelCell('Margin', 'Played Guest DJ / Bottle Service', [{t:String(bgtYear)},{t:String(pyYear),cls:'bgt-row-py'},{t:'vs '+pyYear}]);
   months.forEach(function(row){

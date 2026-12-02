@@ -839,43 +839,7 @@ function applyVenueTint(){
 /*                                                               
    MONTHLY SUMMARY   all 12 months
                                                                   */
-function renderSummary(){
-  var h='';
-  for(var mi=1;mi<=12;mi++){
-    var mm=(mi<10?'0':'')+mi;
-    var perf=monthPerfFromSched(curYr, curV, mm);
-    var isEmpty=perf.isEmpty;
-    var tBS=perf.tBS, tBSM=perf.tBSM, tFee=perf.tFee;
-    var beats=perf.beats, meas=perf.measured;
-    var avgR=perf.avgR!=null?perf.avgR.toFixed(1)+'x':'-';
-    var nShows=perf.nShows;
-    var isFuture=isEmpty?false:(!meas && !tBS);
-    var varV=tBS-tBSM;
-
-    h+='<div class="sum-card'+(isEmpty?' sum-card-empty':isFuture?' sum-future':'')+'" onclick="openMonthSummary('+(mi-1)+')">';
-    h+='<div class="sum-mname">'+MN_FULL[mi-1]+(isFuture&&!isEmpty?' <span class="sum-fut-tag">Planned</span>':'')+'</div>';
-    if(isEmpty){
-      h+='<div class="sum-no-data">No shows</div>';
-    } else if(isFuture){
-      h+='<div class="sum-hero">'+$k(tBSM||null)+'<span class="sum-hero-lbl">target</span></div>';
-      h+='<div class="sum-grid">';
-      h+='<div class="sg-c"><b>'+nShows+'</b><span>Shows</span></div>';
-      h+='<div class="sg-c"><b>'+$k(tFee)+'</b><span>DJ fees</span></div>';
-      h+='</div>';
-    } else {
-      h+='<div class="sum-hero">'+$k(tBS)+'<span class="sum-var '+(varV>=0?'beat':'miss')+'">'+$kv(varV)+'</span></div>';
-      h+='<div class="sum-bs-bar"><div class="sum-bs-fill" style="width:'+Math.min(100,tBSM?Math.round(tBS/tBSM*100):100)+'%"></div></div>';
-      h+='<div class="sum-grid">';
-      h+='<div class="sg-c"><b>'+$k(tBSM)+'</b><span>BS Target</span></div>';
-      h+='<div class="sg-c"><b class="kc-b">'+avgR+'</b><span>Avg ROI</span></div>';
-      h+='<div class="sg-c"><b>'+$k(tFee)+'</b><span>DJ Cost</span></div>';
-      if(meas) h+='<div class="sg-c"><b class="'+(beats>=meas*0.6?'beat':'miss')+'">'+beats+'/'+meas+'</b><span>Beat</span></div>';
-      h+='</div>';
-    }
-    h+='</div>';
-  }
-  document.getElementById('summaryBody').innerHTML=h;
-}
+/* renderSummary removed: the Bottle Service Monthly Summary was replaced by the DATA page (js/nightdata.js). */
 
 /*                                                               
    ALL SHOWS
@@ -3296,7 +3260,9 @@ function _fcastEnrich(e, force){
     e.dj = match.dj;
   }
   var tgtRow = (match && typeof showTargets==='function') ? showTargets(match) : null;
-  var roi = (typeof venueRoiLookup==='function') ? venueRoiLookup(e.venue, e.date, fee) : null;
+  /* A night that is over keeps the targets saved for it. Venue ROI Rules only drive today and later. */
+  var frozenNight = !!(tgtRow && typeof isPastPerformanceDate==='function' && isPastPerformanceDate(e.date) && (tgtRow.bs_m != null || tgtRow.roi_t != null));
+  var roi = (!frozenNight && typeof venueRoiLookup==='function') ? venueRoiLookup(e.venue, e.date, fee) : null;
   e.bsTarget = (roi && roi.bsTarget) ? roi.bsTarget
     : (tgtRow && tgtRow.bs_m != null) ? +tgtRow.bs_m
     : (match && match.bs_m != null) ? +match.bs_m : null;

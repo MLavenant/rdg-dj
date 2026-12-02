@@ -1407,7 +1407,7 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
       if(typeof recalcAllSchedTargets==='function') recalcAllSchedTargets();
       if(typeof refreshForecastRoiCache==='function') refreshForecastRoiCache();
       try{
-        if(!roiTyping && typeof curView!=='undefined' && (curView==='calendar'||curView==='vip'||curView==='forecast'||curView==='rolling'||curView==='budget'||curView==='accounting'||curView==='mrecap'||curView==='summary'||curView==='allshows') && typeof go==='function'){
+        if(!roiTyping && typeof curView!=='undefined' && (curView==='calendar'||curView==='vip'||curView==='forecast'||curView==='rolling'||curView==='budget'||curView==='accounting'||curView==='mrecap'||curView==='allshows') && typeof go==='function'){
           go();
         }
         if(typeof curView!=='undefined' && curView==='3d' && typeof setFv3dDate==='function'){
@@ -1760,7 +1760,7 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
       else if(curView==='leaderboard') renderLeaderboard();
       else if(curView==='allshows') renderAllShows();
       else if(curView==='mrecap' && typeof mrRenderPage==='function') mrRenderPage();
-      else if(curView==='summary') renderSummary();
+
     }
   });
 

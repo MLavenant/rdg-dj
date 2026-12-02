@@ -106,7 +106,7 @@ function buildSidebar() {
     {id:'leaderboard', ic:'&#9650;',  lb:'ROI Ranking'},
     {id:'vip',         ic:'&#9889;',  lb:'Weekly Flash'},
     {id:'forecast',    ic:'&#9650;',  lb:'Forecast'},
-    {id:'summary',     ic:'&#9776;',  lb:'Bottle Service Monthly Summary'}
+    {id:'data',        ic:'&#9776;',  lb:'DATA'}
   ]);
   var financeItems=[
     {id:'budget',     ic:'&#36;',    lb:'Budget'},
@@ -206,6 +206,7 @@ function selYr(yr) {
 /*    View router                                                 */
 var _budgetInited = false;
 function setView(v) {
+  if(v==='summary') v='data'; /* the Bottle Service Monthly Summary became DATA */
   if(v==='system' && !unlockSanity()) return;
   if(v==='finance' && !unlockFinance()){
     if(curView==='finance'){ curView=''; setView('calendar'); }
@@ -222,7 +223,7 @@ function setView(v) {
   try{
     if(_presenceRef) _presenceRef.update({view:v,lastSeen:firebase.database.ServerValue.TIMESTAMP});
   }catch(ePresence){}
-  ['calendar','resident','summary','allshows','mrecap','leaderboard','budget','rolling','accounting','vip','forecast','basel','roi-rules','finance','system','ebitda','3d','access','inbox'].forEach(function(id){
+  ['calendar','resident','data','allshows','mrecap','leaderboard','budget','rolling','accounting','vip','forecast','basel','roi-rules','finance','system','ebitda','3d','access','inbox'].forEach(function(id){
     var el = document.getElementById('view-'+id);
     if (!el) return;
     var on = id===v;
@@ -1564,7 +1565,7 @@ function go() {
   recalcSchedStatuses();
   renderKPIs();
   if (curView==='calendar')    renderCal();
-  else if (curView==='summary')     renderSummary();
+  else if (curView==='data' && typeof renderData==='function') renderData();
   else if (curView==='allshows')    renderAllShows();
   else if (curView==='mrecap' && typeof mrRenderPage==='function') mrRenderPage();
   else if (curView==='leaderboard') renderLeaderboard();
@@ -1595,10 +1596,12 @@ function clearGlobalCalChrome(){
 function renderKPIs() {
   var kpiEl=document.getElementById('kpis');
   var banner=document.getElementById('calBudgetBanner');
-  if(curView==='leaderboard'||curView==='budget'||curView==='rolling'){
+  if(curView==='leaderboard'||curView==='budget'||curView==='rolling'||curView==='data'){
     clearGlobalCalChrome();
     if(curView==='leaderboard'){
       document.getElementById('pgSub').innerHTML = '<span>ROI Ranking · '+(typeof _lbFilterLabel==='function'?_lbFilterLabel():'all venues')+'</span>';
+    } else if(curView==='data'){
+      document.getElementById('pgSub').innerHTML = '<span>DATA</span>';
     } else if(curView==='rolling'){
       document.getElementById('pgSub').innerHTML = '<span>Weekly Meeting</span>';
     } else {
@@ -2492,10 +2495,15 @@ function _liveShowTargets(r){
   return {bs_m:bsMinFor(fee), roi_t:roiTFor(fee)};
 }
 /* Past nights return the locked snapshot. Today and future follow Venue ROI Rules. */
+/* A past night whose special-day target was saved (sp:1) is frozen like every other past night. */
+function _lockHasSp(r){
+  var l=_showTargetLockFor(r);
+  return !!(l && l.sp);
+}
 function showTargets(r){
-  /* A special-day ROI is an explicit override and stays on every surface, including past nights. */
+  /* A special-day ROI is an explicit override while the night is still open. Once the day is over it is saved (sp:1) and frozen. */
   var sp=(r&&typeof roiSpecialEventFor==='function')?roiSpecialEventFor(r.v||r.venue, r.d):null;
-  if(sp) return _liveShowTargets(r);
+  if(sp && !_lockHasSp(r)) return _liveShowTargets(r);
   var lock=_showTargetLockFor(r);
   if(lock){
     return {
@@ -2506,7 +2514,7 @@ function showTargets(r){
   return _liveShowTargets(r);
 }
 function applyShowTargets(r){
-  var covered=r && typeof roiSpecialEventFor==='function' && roiSpecialEventFor(r.v||r.venue, r.d);
+  var covered=r && typeof roiSpecialEventFor==='function' && roiSpecialEventFor(r.v||r.venue, r.d) && !_lockHasSp(r);
   if(r && isPastPerformanceDate(r.d) && !covered) return r;
   var feeRaw=r.fee!=null?r.fee:r.cost;
   if(feeRaw!=null&&feeRaw!==''&&!(+feeRaw>0)){
@@ -2522,7 +2530,7 @@ function applyShowTargets(r){
 function recalcAllSchedTargets(){
   SCHED.forEach(function(r){
     if(!r||r._s==='empty') return;
-    var covered=typeof roiSpecialEventFor==='function' && roiSpecialEventFor(r.v||r.venue, r.d);
+    var covered=typeof roiSpecialEventFor==='function' && roiSpecialEventFor(r.v||r.venue, r.d) && !_lockHasSp(r);
     if(isPastPerformanceDate(r.d) && !covered) return;
     var feeRaw=r.fee!=null?r.fee:r.cost;
     if(feeRaw==null||feeRaw==='') return;
@@ -2544,12 +2552,27 @@ function freezeElapsedShowTargets(){
     if(!uid) return;
     var lock=map[uid];
     if(lock){
+      /* Save what the night showed when it ended, so later Venue ROI Rules edits never move it:
+         a special-day target that was still live, or a lock saved before the fee was known. */
+      if(!lock.roiManual){
+        var spNow=(typeof roiSpecialEventFor==='function')?roiSpecialEventFor(r.v||r.venue, r.d):null;
+        var feeNow=+(r.fee!=null?r.fee:r.cost)||0;
+        if((spNow && !lock.sp) || (lock.bs_m==null && lock.roi_t==null && feeNow>0)){
+          var lv=_liveShowTargets(r);
+          if(lv.bs_m!=null || lv.roi_t!=null){
+            lock={bs_m:lv.bs_m!=null?lv.bs_m:null, roi_t:lv.roi_t!=null?lv.roi_t:null, d:r.d};
+            if(spNow) lock.sp=1;
+            map[uid]=lock; add[uid]=lock; n++;
+          }
+        }
+      }
       if(lock.bs_m!=null) r.bs_m=lock.bs_m;
       if(lock.roi_t!=null) r.roi_t=lock.roi_t;
       return;
     }
     var live=_liveShowTargets(r);
     lock={bs_m:live.bs_m!=null?live.bs_m:null, roi_t:live.roi_t!=null?live.roi_t:null, d:r.d};
+    if(typeof roiSpecialEventFor==='function' && roiSpecialEventFor(r.v||r.venue, r.d)) lock.sp=1;
     map[uid]=lock;
     add[uid]=lock;
     r.bs_m=lock.bs_m;

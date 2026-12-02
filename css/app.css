@@ -1030,6 +1030,7 @@ body.mobile-mode .bsl-day-grid,body.mobile-mode .bsl-venue-grid,body.mobile-mode
 .bgt-legend-row{height:24px;min-height:24px;box-sizing:border-box;display:flex;align-items:center;padding:0 6px;border-radius:4px;font-size:11px;font-weight:800}
 .bgt-row-tgt{background:#fff3bf;border-radius:4px;padding:0 4px}
 .bgt-row-py{background:#d9f5e3;border-radius:4px;padding:0 4px}
+.bgt-row-pyb{background:#e3ebfb;border-radius:4px;padding:0 4px}
 .bgt-delta{font-style:normal;font-size:9px;font-weight:900;display:inline-flex;align-items:center;gap:2px}
 .bgt-delta.good{color:#16803c}
 .bgt-delta.bad{color:#b42318}
@@ -3175,3 +3176,44 @@ tr.ib-landed>td{background-image:linear-gradient(rgba(37,99,235,.10),rgba(37,99,
 .ib-tag{background:#dbeafe;color:#1d4ed8!important;font-weight:800;border-radius:4px;padding:0 4px;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:2px}
 .acct-tagged{margin-top:3px;font-size:10px;line-height:1.5}
 .acct-tagged .ib-tag{margin-right:3px}
+
+/* DATA page */
+.nd-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.nd-ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nd-ctl select{font-size:11px;font-weight:700;padding:5px 9px;border:0.5px solid var(--rule);border-radius:var(--r);background:var(--card);color:var(--ink);font-family:inherit}
+.nd-chk{font-size:11px;font-weight:700;color:var(--ink2);display:flex;align-items:center;gap:5px;cursor:pointer}
+.nd-cards{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 10px}
+.nd-card{background:var(--card);border:0.5px solid var(--rule);border-radius:var(--r);padding:8px 14px;min-width:110px}
+.nd-card b{display:block;font-size:20px;font-weight:800;color:var(--ink);line-height:1.15}
+.nd-card span{font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.nd-note{font-size:10px;color:var(--ink3);padding:0 16px 8px;max-width:980px}
+.nd-wrap{margin:0 16px 30px;overflow:auto;max-height:calc(100vh - 330px);border:0.5px solid var(--rule);border-radius:var(--r);background:var(--card)}
+.nd-tbl{border-collapse:separate;border-spacing:0;font-size:11px;width:max-content;min-width:100%}
+.nd-tbl th{position:sticky;top:0;z-index:3;background:#f3f4f6;color:var(--ink2);font-size:9px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:7px 9px;text-align:center;border-bottom:1px solid var(--rule);white-space:nowrap}
+.nd-tbl td{padding:6px 9px;text-align:center;border-bottom:0.5px solid var(--rule);white-space:nowrap;vertical-align:middle}
+.nd-tbl .nd-sticky{position:sticky;background:var(--card);z-index:2;text-align:left}
+.nd-tbl th.nd-sticky{z-index:4;background:#f3f4f6}
+.nd-tbl .nd-c1{left:0;min-width:104px}
+.nd-tbl .nd-c2{left:104px;min-width:150px;box-shadow:2px 0 0 var(--rule)}
+.nd-sub{display:block;font-size:9px;font-weight:600;color:var(--ink3)}
+.nd-row{cursor:pointer}
+.nd-row:hover td{background:#fafaf5}
+.nd-row:hover .nd-sticky{background:#fafaf5}
+.nd-row.open td{background:#fff8e1}
+.nd-tier{min-width:96px;line-height:1.25}
+.nd-tier b{display:block;font-size:11px}
+.nd-tier span{display:block;font-size:9px;color:var(--ink3);font-weight:600}
+.nd-tier span.nd-min{color:#7c3aed}
+.nd-tier span.nd-fv{color:#b45309}
+.nd-nil{color:var(--ink3)}
+.nd-fvh{background:#fff4e0!important;color:#7d5a00!important}
+.nd-fvc{background:#fffaf0}
+.nd-lock{display:inline-block;width:6px;height:6px;border-radius:50%;background:#16a34a;margin-left:4px;vertical-align:middle}
+.nd-detail td{background:#fffdf5;padding:10px 16px;text-align:left;white-space:normal}
+.nd-det-load{font-size:11px;color:var(--ink3)}
+.nd-dtl{border-collapse:collapse;font-size:11px}
+.nd-dtl th{position:static;background:transparent;border-bottom:1px solid var(--rule);padding:4px 12px;font-size:9px}
+.nd-dtl td{padding:4px 12px;border-bottom:0.5px solid var(--rule);text-align:center;background:transparent!important}
+.nd-bad{color:#b91c1c;font-size:9px;font-weight:800}
+.nd-up{color:#15803d;font-weight:700}
+.nd-dn{color:#b91c1c;font-weight:700}
