@@ -5008,6 +5008,61 @@ function _baselActualBsTableHtml(){
   h+='<tr><td style="'+td+';text-align:left;font-weight:800;background:#f9fafb">All locations</td>'
     +colTot.map(function(t){ return '<td style="'+td+';font-weight:800;background:#f9fafb">'+(t==null?'\u2014':money(t))+'</td>'; }).join('')
     +'<td style="'+td+';font-weight:800;background:#f9fafb">'+(grand==null?'\u2014':money(grand))+'</td></tr></table></div>';
+  try{ h+=_baselPerfTableHtml(dates, m); }catch(e){ console.warn('Basel performance table failed', e); }
+  return h;
+}
+/** Email table: every Basel performance (DJ) by day and location with fee, target, actual BS, ROI and result; later nights stay Pending. */
+function _baselPerfTableHtml(dates, m){
+  var from=dates[0], to=dates[dates.length-1];
+  var biz=(typeof _liveBizDate==='function')?_liveBizDate():'';
+  var names=m.venues.map(function(v){ return v.name; });
+  var rows=(typeof SCHED!=='undefined'?SCHED:[]).filter(function(r){
+    var v=r && (r.v||r.venue);
+    return r && r.d && r.d>=from && r.d<=to && names.indexOf(v)>=0 && (r.dj||r.fee);
+  });
+  if(!rows.length) return '';
+  var order={}; names.forEach(function(n,i){ order[n]=i; });
+  rows.sort(function(a,b){ return a.d<b.d?-1:a.d>b.d?1:(order[a.v||a.venue]-order[b.v||b.venue]); });
+  var short={}; m.venues.forEach(function(v){ short[v.name]=v; });
+  function money(n){ return '$'+Math.round(+n||0).toLocaleString(); }
+  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  var th='padding:5px 9px;border:1px solid #d1d5db;background:#f3f4f6;font-size:12px;text-align:right;white-space:nowrap';
+  var td='padding:5px 9px;border:1px solid #d1d5db;font-size:13px;text-align:right;white-space:nowrap';
+  var h='<div style="margin:0 0 14px"><div style="font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#48484a;margin-bottom:4px">BASEL \u00b7 Performances by location</div>'
+    +'<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Segoe UI,Arial,sans-serif"><tr>'
+    +'<th style="'+th+';text-align:left">Day</th><th style="'+th+';text-align:left">Location</th><th style="'+th+';text-align:left">Performance</th>'
+    +'<th style="'+th+'">Cost</th><th style="'+th+'">BS Target</th><th style="'+th+'">BS Actual</th><th style="'+th+'">% Target</th>'
+    +'<th style="'+th+'">ROI Target</th><th style="'+th+'">ROI Actual</th><th style="'+th+';text-align:center">Result</th></tr>';
+  rows.forEach(function(r){
+    var venue=r.v||r.venue, v=short[venue]||{short:venue,color:'#475569'};
+    var t=(typeof showTargets==='function')?showTargets(r):{bs_m:r.bs_m,roi_t:r.roi_t};
+    var fee=+(r.fee!=null?r.fee:r.cost)||0;
+    var done=biz && r.d<biz, tonight=biz && r.d===biz;
+    var act=_baselActualBs(venue, r.d);
+    var roi=act!=null ? (r.roi_a!=null && +r.roi_a>0 && done ? +r.roi_a : (fee>0 ? act/fee : null)) : null;
+    var res, resCol, resBg;
+    if(act!=null && (done||tonight)){
+      var hit=(t.roi_t>0 && roi!=null) ? roi>=t.roi_t : (t.bs_m>0 ? act>=t.bs_m : null);
+      if(done && r.beat!=null && r.beat!=='') hit=!!+r.beat;
+      if(tonight){ res='Live'; resCol='#1d4ed8'; resBg='#dbeafe'; }
+      else if(hit===true){ res='Beat'; resCol='#15803d'; resBg='#dcfce7'; }
+      else if(hit===false){ res='Missed'; resCol='#b91c1c'; resBg='#fee2e2'; }
+      else { res='\u2014'; resCol='#8e8e93'; resBg=''; }
+    } else if(done){ res='No data'; resCol='#8e8e93'; resBg=''; }
+    else { res=tonight?'Tonight':'Pending'; resCol=tonight?'#1d4ed8':'#92400e'; resBg=tonight?'#dbeafe':'#fef3c7'; }
+    var pct=(act!=null && t.bs_m>0) ? Math.round(act/t.bs_m*100)+'%' : '\u2014';
+    h+='<tr><td style="'+td+';text-align:left">'+_baselDayLabel(r.d)+'</td>'
+      +'<td style="'+td+';text-align:left;font-weight:700;color:'+v.color+'">'+esc(v.short)+'</td>'
+      +'<td style="'+td+';text-align:left;font-weight:700;white-space:normal;min-width:140px">'+esc(r.dj||'\u2014')+'</td>'
+      +'<td style="'+td+'">'+(fee?money(fee):'\u2014')+'</td>'
+      +'<td style="'+td+'">'+(t.bs_m>0?money(t.bs_m):'\u2014')+'</td>'
+      +'<td style="'+td+(act!=null?';font-weight:800':';color:#8e8e93')+'">'+(act!=null?money(act):'\u2014')+'</td>'
+      +'<td style="'+td+'">'+pct+'</td>'
+      +'<td style="'+td+'">'+(t.roi_t>0?(+t.roi_t).toFixed(2)+'x':'\u2014')+'</td>'
+      +'<td style="'+td+(roi!=null?';font-weight:800':';color:#8e8e93')+'">'+(roi!=null?roi.toFixed(2)+'x':'\u2014')+'</td>'
+      +'<td style="'+td+';text-align:center;font-weight:800;color:'+resCol+(resBg?';background:'+resBg:'')+'">'+res+'</td></tr>';
+  });
+  h+='</table></div>';
   return h;
 }
 /** One bullet per location for the afternoon email: total, then each day, vs this morning and yesterday. */
