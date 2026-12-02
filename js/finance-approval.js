@@ -346,18 +346,34 @@ function faWhyGreg(show){
 var faVenue=null, faYear=null, faMonth=null, faPendingOn=false, faPendingScope=null;
 function faVenues(){ return FA_VENUES.slice(); }
 function faHere(){
-  if(!faVenue||FA_VENUES.indexOf(faVenue)<0){
-    faVenue=(typeof curV!=='undefined'&&FA_VENUES.indexOf(curV)>=0)?curV:FA_VENUES[0];
-  }
+  /* The top location tab and Finance Approval always agree. */
+  if(typeof curV!=='undefined' && FA_VENUES.indexOf(curV)>=0) faVenue=curV;
+  else if(!faVenue||FA_VENUES.indexOf(faVenue)<0) faVenue=FA_VENUES[0];
   return faVenue;
 }
 function faSetVenue(v){
-  /* Own filter. Never curV, curM, or curYr. */
+  /* Location only: keep the top location tabs in step. Month and year stay Finance Approval's own (never curM or curYr). */
+  if(FA_VENUES.indexOf(v)<0) return;
+  faVenue=v;
+  faPendingOn=false;
+  if(typeof curV!=='undefined' && curV!==v){
+    curV=v;
+    try{
+      if(typeof buildVenTabs==='function') buildVenTabs();
+      if(typeof updateTopbarLogo==='function') updateTopbarLogo(curV);
+      if(typeof buildSidebar==='function') buildSidebar();
+    }catch(eT){}
+  }
+  renderFinanceApproval();
+}
+/* Touching a location tab at the top while on Finance Approval switches the Finance Approval location too. */
+function faFollowVenueTab(v){
   if(FA_VENUES.indexOf(v)<0) return;
   faVenue=v;
   faPendingOn=false;
   renderFinanceApproval();
 }
+window.faFollowVenueTab=faFollowVenueTab;
 function faWhen(){
   if(faYear!==2026&&faYear!==2027) faYear=FA_YEAR;
   /* null >= 0 is true in JavaScript, so a missing month must be checked by type. */

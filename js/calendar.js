@@ -4039,7 +4039,7 @@ function prepareForecastFlashEmail(){
         return {filename:r.pdfName, contentType:'application/pdf', base64:r.pdfB64};
       })
     });
-    _openBlobInApp(eml, (pm?'DJ-Booking-Performance-UPDATE2-W':'DJ-Booking-Performance-Flash-W')+pack.weekNum+'.eml');
+    _openBlobInApp(eml, (pm?'BASEL-Tracker-Update-W':'DJ-Booking-Performance-Flash-W')+pack.weekNum+'.eml');
     if(btn){ btn.disabled=false; _fcastSyncModeUI(); }
   }).catch(function(err){
     console.warn('Forecast email prepare failed', err);
@@ -4065,7 +4065,7 @@ function _buildForecastFlashEmailPack(opts){
     var d=new Date();
     return (d.getMonth()+1)+'/'+d.getDate()+'/'+d.getFullYear();
   })();
-  var subject='DJ Booking Performance Flash : Week '+weekNum;
+  var subject=pm ? 'Update BASEL TRACKER FLASH' : 'DJ Booking Performance Flash : Week '+weekNum;
   var toList=(opts.to && opts.to.length) ? opts.to.slice() : _FCAST_EMAIL_TO.slice();
   var ccList=(opts.cc!=null) ? opts.cc.slice() : _FCAST_EMAIL_CC.slice();
 
@@ -4159,7 +4159,8 @@ function _buildForecastFlashEmailPack(opts){
       var html='<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1c1c1e;line-height:1.5">';
       html+='<p>Hi team,</p>';
       if(pm){
-        html+='<p>Here is our afternoon BASEL Tracker as of <b>'+todayLabel+'</b>, by location and by day, compared with this morning and yesterday.</p>';
+        html+='<p>Please find below our BASEL Tracker update as of <b>'+todayLabel+'</b>, by location and by day.</p>';
+        html+='<p>We will be sending a second flash to compare the morning flash sales as well as yesterday, to track traction.</p>';
         results.forEach(function(r){
           html+='<img src="cid:'+r.cid+'" alt="BASEL Tracker afternoon update" style="max-width:100%;border:1px solid #e5e5ea;border-radius:8px;display:block"/>';
         });
@@ -4176,7 +4177,7 @@ function _buildForecastFlashEmailPack(opts){
       html+='</div>';
       restore();
       return {
-        subject:subject, subjectPrefix:(pm?'UPDATE #2 : ':''), mode:(pm?'pm':'am'),
+        subject:subject, subjectPrefix:'', mode:(pm?'pm':'am'),
         weekNum:weekNum, todayLabel:todayLabel,
         to:toList, cc:ccList, htmlBody:html, results:results
       };
@@ -4988,14 +4989,14 @@ function _baselAfternoonHtml(){
       h += '<div class="bsl-venue-day" style="background:'+c.soft+'">'
          + '<span style="color:'+c.ink+'">'+_baselDayLabel(it.date)+'</span>'
          + '<b>'+money(it.rev)+'</b><em>'+it.tb+' tb</em>'
-         + _baselDeltaTag(it.bod!=null ? it.rev-it.bod : null, 'AM')
-         + _baselDeltaTag(it.prev!=null ? it.rev-it.prev : null, 'yday')
+         + _baselDeltaTag(it.bod!=null ? it.rev-it.bod : null, 'morning')
+         + _baselDeltaTag(it.prev!=null ? it.rev-it.prev : null, 'yesterday')
          + '</div>';
     });
     h += '</div></div>';
   });
   h += '</div>';
-  h += '<div class="bsl-muted" style="font-size:10px">AM = first FourVenues sync today &middot; yday = first sync yesterday &middot; nights with no bookings then count as $0.</div>';
+  h += '<div class="bsl-muted" style="font-size:10px">morning = first FourVenues sync today &middot; yesterday = first sync yesterday &middot; nights with no bookings then count as $0.</div>';
   h += '</div>';
   return h;
 }
@@ -5718,7 +5719,7 @@ function renderBaselTracker(targetEl, forceAll, cmp){
       (v.nights||[]).forEach(function(n, i){
         var c = baselDayColor(n.date, i);
         h += '<div class="bsl-venue-day" style="background:'+c.soft+'"><span style="color:'+c.ink+'">'+dayLabel(n.date,{weekday:'short'})+'</span><b>'+money(n.totalRevenue)+'</b><em>'+(n.bookings||0)+' tb</em>'
-          + (showY ? (function(){ var s=_baselNightCmp(venueFullName(v), n.date, +n.totalRevenue||0); return _baselDeltaTag(s.prev!=null ? (+n.totalRevenue||0)-s.prev : null, 'yday'); })() : '')
+          + (showY ? (function(){ var s=_baselNightCmp(venueFullName(v), n.date, +n.totalRevenue||0); return _baselDeltaTag(s.prev!=null ? (+n.totalRevenue||0)-s.prev : null, 'yesterday'); })() : '')
           + '</div>';
       });
       h += '</div></div>';

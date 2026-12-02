@@ -1332,10 +1332,13 @@ function saveEvent(){
   var prevFee=before?(before.fee!=null?before.fee:before.cost):null;
   var nextFee=rec.fee;
   var feeChanged=(prevFee==null||prevFee==='')!==(nextFee==null||nextFee==='') || (prevFee!=null && nextFee!=null && Math.round(+prevFee)!==Math.round(+nextFee));
-  window._showHistFeePending=feeChanged?{uid:rec._uid, from:(typeof showHistMoney==='function'?showHistMoney(prevFee):String(prevFee==null?'Not set':prevFee)), to:(typeof showHistMoney==='function'?showHistMoney(nextFee):String(nextFee==null?'Not set':nextFee))}:null;
+  /* Was this night Finance Approved and DJ-status Confirmed before the edit? Then Jessica is told who changed what. */
+  var lockedBefore=false;
+  try{ lockedBefore=!!(before && typeof faFinanceStatus==='function' && typeof faRawDjStatus==='function' && faFinanceStatus(before)==='Finance Approved' && faRawDjStatus(before)==='Confirmed'); }catch(eLk){}
+  window._showHistFeePending=feeChanged?{locked:lockedBefore, venue:v, date:d, dj:dj, uid:rec._uid, from:(typeof showHistMoney==='function'?showHistMoney(prevFee):String(prevFee==null?'Not set':prevFee)), to:(typeof showHistMoney==='function'?showHistMoney(nextFee):String(nextFee==null?'Not set':nextFee))}:null;
   var prevDj=before?String(before.dj||'').trim():'';
   var nextDj=String(rec.dj||'').trim();
-  window._showHistDjPending=(before && prevDj!==nextDj)?{uid:rec._uid, from:prevDj||'Not set', to:nextDj||'Not set'}:null;
+  window._showHistDjPending=(before && prevDj!==nextDj)?{locked:lockedBefore, venue:v, date:d, dj:nextDj||prevDj, uid:rec._uid, from:prevDj||'Not set', to:nextDj||'Not set'}:null;
   /* Normalize undefined → null so Firebase writes and in-memory state stay clean. */
   Object.keys(rec).forEach(function(k){ if(rec[k]===undefined) rec[k]=null; });
   if(_editIdx>=0){
@@ -1373,10 +1376,12 @@ function saveEvent(){
         if(!err){
           if(window._showHistFeePending && window._showHistFeePending.uid===saveUid && typeof showHistPush==='function'){
             showHistPush(saveUid, 'Fee', window._showHistFeePending.from, window._showHistFeePending.to);
+            try{ if(window._showHistFeePending.locked && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'Fee', from:window._showHistFeePending.from, to:window._showHistFeePending.to, venue:window._showHistFeePending.venue, date:window._showHistFeePending.date, dj:window._showHistFeePending.dj}); }catch(eFl){}
             window._showHistFeePending=null;
           }
           if(window._showHistDjPending && window._showHistDjPending.uid===saveUid && typeof showHistPush==='function'){
             showHistPush(saveUid, 'DJ', window._showHistDjPending.from, window._showHistDjPending.to);
+            try{ if(window._showHistDjPending.locked && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'DJ name', from:window._showHistDjPending.from, to:window._showHistDjPending.to, venue:window._showHistDjPending.venue, date:window._showHistDjPending.date, dj:window._showHistDjPending.dj}); }catch(eFl2){}
             window._showHistDjPending=null;
           }
           setTimeout(function(){

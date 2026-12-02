@@ -76,6 +76,28 @@ function inboxNotify(prevText, nextText, ctx){
   }catch(e){}
 }
 
+/* A name or fee changed on a night that was already Finance Approved and DJ-status Confirmed.
+   Jessica gets a message with who changed it and when. ch: {field:'DJ name'|'Fee', from, to, venue, date, dj} */
+var INBOX_APPROVED_CHANGE_TO='jessica@rivieradininggroup.com';
+function inboxFlagApprovedChange(ch){
+  try{
+    if(!window._fbDb || !ch) return;
+    var me=inboxMyEmail();
+    if(me && String(me).toLowerCase()===INBOX_APPROVED_CHANGE_TO) return;
+    var who=inboxAuthorName();
+    var rec={
+      fromName:who, fromEmail:me||'', at:new Date().toISOString(),
+      kind:'Approved show changed', alert:true, field:ch.field||'',
+      view:'calendar', venue:ch.venue||'', date:ch.date||'', dj:ch.dj||'',
+      from:String(ch.from==null?'':ch.from), to:String(ch.to==null?'':ch.to),
+      text:(ch.field||'Change')+': '+String(ch.from||'Not set')+' \u2192 '+String(ch.to||'Not set')
+        +'. This night was Finance Approved and Confirmed. Changed '+new Date().toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'.',
+      read:false
+    };
+    window._fbDb.ref('rdg/inbox/'+inboxKeyFor(INBOX_APPROVED_CHANGE_TO)).push(rec);
+  }catch(e){}
+}
+window.inboxFlagApprovedChange=inboxFlagApprovedChange;
 function inboxUnreadCount(){
   var n=0; _inboxItems.forEach(function(m){ if(!m.read) n++; }); return n;
 }
@@ -156,9 +178,11 @@ function inboxItemHtml(m){
   return '<div class="ib-item'+(m.read?'':' ib-unread')+'" data-id="'+_escHtml(m.id)+'">'
     +'<span class="ib-dot"></span>'
     +'<div class="ib-main">'
-      +'<div class="ib-line"><b>'+_escHtml(m.fromName||'Someone')+'</b> tagged you under <b>'+_escHtml(m.kind||'a note')+'</b>'
+      +(m.alert
+        ?'<div class="ib-line"><b>'+_escHtml(m.field||'Change')+' changed</b> by <b>'+_escHtml(m.fromName||'Someone')+'</b>'
+        :'<div class="ib-line"><b>'+_escHtml(m.fromName||'Someone')+'</b> tagged you under <b>'+_escHtml(m.kind||'a note')+'</b>')
       +(where?' <span class="ib-where">'+where+'</span>':'')+'</div>'
-      +'<div class="ib-says">and says:</div>'
+      +(m.alert?'':'<div class="ib-says">and says:</div>')
       +'<div class="ib-quote">'+inboxTextHtml(m.text||'')+'</div>'
       +'<div class="ib-when">'+_escHtml(inboxWhen(m.at))+(m.read&&m.readAt?' &middot; read '+_escHtml(inboxWhen(m.readAt)):'')+'</div>'
     +'</div>'
@@ -169,10 +193,11 @@ function inboxItemHtml(m){
   +'</div>';
 }
 /* Where you were tagged. Messages are grouped by this so the Inbox reads by topic, not as one long list. */
-var INBOX_CAT_ORDER=['Guest DJ notes','VIP comments','Resident DJ tracker','Accounting notes'];
+var INBOX_CAT_ORDER=['Changes to approved shows','Guest DJ notes','VIP comments','Resident DJ tracker','Accounting notes'];
 var _inboxCat='all';
 var _inboxFold={};
 function inboxCategory(m){
+  if(m && m.alert) return 'Changes to approved shows';
   var k=String((m&&m.kind)||'').trim();
   if(/^Resident DJ/i.test(k)) return 'Resident DJ tracker';
   if(/^Guest DJ/i.test(k)) return 'Guest DJ notes';
@@ -334,7 +359,7 @@ function inboxToast(m, count){
     t.className='ib-toast';
     t.setAttribute('role','button');
     var where=[m.venue, inboxDateLabel(m.date)].filter(Boolean).map(_escHtml).join(' &middot; ');
-    t.innerHTML='<div style="flex:1;min-width:0"><b>'+_escHtml(m.fromName||'Someone')+'</b> tagged you'+(count>1?' <span style="color:#94a3b8">(+'+(count-1)+' more)</span>':'')
+    t.innerHTML='<div style="flex:1;min-width:0"><b>'+_escHtml(m.fromName||'Someone')+'</b>'+(m.alert?' changed a confirmed show':' tagged you')+(count>1?' <span style="color:#94a3b8">(+'+(count-1)+' more)</span>':'')
       +(where?'<span class="ib-toast-q">'+where+'</span>':'')
       +'<span class="ib-toast-q">'+inboxTextHtml(String(m.text||'').slice(0,140))+'</span>'
       +'<span class="ib-toast-go">Click to open &rarr;</span></div>'

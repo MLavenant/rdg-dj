@@ -140,6 +140,7 @@ function selVenue(v) {
   /* Re-render venue-driven tabs if active */
   if(curView==='vip')      renderVIP();
   if(curView==='forecast') renderForecast();
+  if(curView==='finance' && typeof faFollowVenueTab==='function') faFollowVenueTab(v);
   if(curView==='basel' && typeof renderBaselTracker==='function') renderBaselTracker();
   if(curView==='system')   renderSystem();
   if(curView==='ebitda')   renderEbitdaAccess();
