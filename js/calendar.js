@@ -208,9 +208,7 @@ function renderCal(){
         }
         h+='<td class="sc-num fee-cell '+(feeCls||'')+'" data-show-idx="'+idx+'" data-uid="'+showUid+'" data-action="editShow" style="cursor:pointer" title="Click to edit fee">'+$k(fee)+'</td>';
         h+='<td class="sc-num">'+$k(bsM)+'</td>';
-        var scTix=_showTickets(r);
         h+='<td class="sc-num '+bCls+'"'+(tSty?' style="'+tSty+'"':'')+'><b>'+$k(r.bs_a)+'</b>'
-          +(scTix>0?'<div class="sc-tix" title="Ticket sales for the night (Toast)">Tix '+$k(scTix)+'</div>':'')
           +(bCls?'<div class="sc-beat-icon">'+bsToneIcon(bCls)+'</div>':'')+'</td>';
         var pastRoi=typeof isPastPerformanceDate==='function' && isPastPerformanceDate(r.d);
         h+='<td class="sc-num"'+(pastRoi?' data-action="editPastRoi" data-show-idx="'+idx+'" data-uid="'+showUid+'"':'')+'>'+rx1(roiT)+'</td>';
@@ -740,8 +738,6 @@ function renderCalGrid(yr,mo,mm,days,showMap){
         var gTone=perfTone(r.bs_a, bsM, (r.fee||r.cost), r.roi_a, (typeof showTargets==='function'?showTargets(r).roi_t:r.roi_t)); var gSty=toneStyle(gTone);
         h+='<span class="'+gTone+'"'+(gSty?' style="'+gSty+'"':'')+'>'+$k(r.bs_a)+'</span>';
         h+='</div>';
-        var gTix=_showTickets(r);
-        if(gTix>0) h+='<div class="cg-chip-tix" title="Ticket sales (Toast)">Tix '+$k(gTix)+'</div>';
       } else if(r.fee||r.cost) {
         h+='<div class="cg-chip-nums fee-cell '+(feeCls||'')+'"><span>'+$k(r.fee||r.cost)+'</span></div>';
       }
@@ -4979,7 +4975,8 @@ function _baselActualBs(venue, date){
   var live=window._liveNight;
   if(live && live.date===date && live.salesByVenue && live.salesByVenue[venue]!=null && +live.salesByVenue[venue]>0) return +live.salesByVenue[venue];
   var row=(typeof SCHED!=='undefined'?SCHED:[]).find(function(r){ return r && (r.v||r.venue)===venue && r.d===date; });
-  if(row && row.bs_a!=null && +row.bs_a>0) return +row.bs_a;
+  /* bs_a already includes the ticket part (bs_tix) from this week on; the emails show BS and tickets in separate columns. */
+  if(row && row.bs_a!=null && +row.bs_a>0) return Math.max(0, +row.bs_a - (+row.bs_tix||0));
   /* A night that is over with no Toast sales is $0, never "no data". Tonight and later stay open (null). */
   var biz=(typeof _liveBizDate==='function')?_liveBizDate():'';
   return (biz && date<biz) ? 0 : null;
@@ -4992,6 +4989,16 @@ function _fvTicketSales(venue, date){
   if(c==null) return null;
   var v=+(typeof c==='object' ? c.sales : c);
   return isFinite(v) ? v : null;
+}
+/** First night whose BS Actual includes FourVenues ticket sales (this Basel week onward). */
+var RDG_TIX_FROM='2026-11-30';
+/** Ticket part added to BS Actual for a venue night: FourVenues tickets from RDG_TIX_FROM through tonight, else 0. */
+function _tixInBs(venue, date){
+  if(!date || date<RDG_TIX_FROM) return 0;
+  var biz=(typeof _liveBizDate==='function')?_liveBizDate():'';
+  if(biz && date>biz) return 0;
+  var v=_fvTicketSales(venue, date);
+  return (v!=null && v>0) ? v : 0;
 }
 /** Ticket sales for a schedule row, 0 when none. FourVenues is the source; Toast (table-less ticket items) only when FourVenues has no record. */
 function _showTickets(r){

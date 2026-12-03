@@ -1730,6 +1730,10 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
       var next = (byDate && byDate[r.d] != null) ? byDate[r.d] : null;
       if(next == null && baked[venue]) next = baked[venue][r.d] != null ? baked[venue][r.d] : null;
       if(next == null) return;
+      /* From this week on, BS Actual = Toast table sales + tickets sold in FourVenues. bs_tix keeps the ticket part so BS alone can be shown. */
+      var tixPart = (typeof _tixInBs==='function') ? _tixInBs(venue, r.d) : 0;
+      r.bs_tix = tixPart;
+      next = next + tixPart;
       /* Don't wipe a real BS night with a stale 0 overlay (off-calendar show days). */
       if(+next === 0 && r.bs_a != null && +r.bs_a > 0) return;
       if(r.bs_a === next) return;
@@ -1768,6 +1772,8 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
   window._fvTickets = null;
   window._fbDb.ref('rdg/fvTickets').on('value', function(snap){
     window._fvTickets = snap.val() || null;
+    /* Tickets feed BS Actual, so re-apply the Toast overlay now that they are here. */
+    var nTix = (typeof window._applyToastActuals==='function' && window._toastActuals) ? (window._applyToastActuals(window._toastActuals) || 0) : 0;
     if(window._fbReady){
       if(typeof _calUiBusy==='function' && _calUiBusy()){ window._calPendingRefresh='go'; return; }
       if(curView==='calendar') go();

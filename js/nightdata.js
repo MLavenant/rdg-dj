@@ -202,6 +202,8 @@ function ndBuildRow(x){
   out.targetSaved=!!tg;
   var act=rec.actual||{};
   out.bsA=ndNum(saved&&act.bs_a!=null?act.bs_a:(r&&r.bs_a!=null?r.bs_a:act.bs_a));
+  /* From this week on BS Actual includes FourVenues tickets. The live schedule row already does; a saved night stores Toast BS only. */
+  if(saved&&act.bs_a!=null&&out.bsA!=null&&typeof _tixInBs==='function') out.bsA+=_tixInBs(x.venue,x.date);
   out.roiA=(out.bsA!=null&&out.fee>0)?out.bsA/out.fee:ndNum(act.roi_a);
   out.beat=(out.bsA!=null&&out.bsT!=null)?(out.bsA>=out.bsT):null;
   var t=rec.toast||null;
