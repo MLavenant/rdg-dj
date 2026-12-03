@@ -3270,3 +3270,7 @@ tr.ib-landed>td{background-image:linear-gradient(rgba(37,99,235,.10),rgba(37,99,
 .fa-sum-tot .fa-sum-var{background:transparent!important}
 .fa-sum-tot .fa-sum-var.fa-good b{color:#86efac}
 .fa-sum-tot .fa-sum-var.fa-bad b{color:#fca5a5}
+
+/* Ticket sales under BS Actual (calendar list, month grid) */
+.sc-tix{font-size:9px;font-weight:700;color:var(--ink3);letter-spacing:.01em;margin-top:1px;white-space:nowrap}
+.cg-chip-tix{font-size:8px;font-weight:700;color:var(--ink3);margin-top:1px;white-space:nowrap}

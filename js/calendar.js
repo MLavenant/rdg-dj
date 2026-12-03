@@ -208,7 +208,9 @@ function renderCal(){
         }
         h+='<td class="sc-num fee-cell '+(feeCls||'')+'" data-show-idx="'+idx+'" data-uid="'+showUid+'" data-action="editShow" style="cursor:pointer" title="Click to edit fee">'+$k(fee)+'</td>';
         h+='<td class="sc-num">'+$k(bsM)+'</td>';
+        var scTix=_showTickets(r);
         h+='<td class="sc-num '+bCls+'"'+(tSty?' style="'+tSty+'"':'')+'><b>'+$k(r.bs_a)+'</b>'
+          +(scTix>0?'<div class="sc-tix" title="Ticket sales for the night (Toast)">Tix '+$k(scTix)+'</div>':'')
           +(bCls?'<div class="sc-beat-icon">'+bsToneIcon(bCls)+'</div>':'')+'</td>';
         var pastRoi=typeof isPastPerformanceDate==='function' && isPastPerformanceDate(r.d);
         h+='<td class="sc-num"'+(pastRoi?' data-action="editPastRoi" data-show-idx="'+idx+'" data-uid="'+showUid+'"':'')+'>'+rx1(roiT)+'</td>';
@@ -738,6 +740,8 @@ function renderCalGrid(yr,mo,mm,days,showMap){
         var gTone=perfTone(r.bs_a, bsM, (r.fee||r.cost), r.roi_a, (typeof showTargets==='function'?showTargets(r).roi_t:r.roi_t)); var gSty=toneStyle(gTone);
         h+='<span class="'+gTone+'"'+(gSty?' style="'+gSty+'"':'')+'>'+$k(r.bs_a)+'</span>';
         h+='</div>';
+        var gTix=_showTickets(r);
+        if(gTix>0) h+='<div class="cg-chip-tix" title="Ticket sales (Toast)">Tix '+$k(gTix)+'</div>';
       } else if(r.fee||r.cost) {
         h+='<div class="cg-chip-nums fee-cell '+(feeCls||'')+'"><span>'+$k(r.fee||r.cost)+'</span></div>';
       }
@@ -852,7 +856,7 @@ function renderAllShows(){
     return;
   }
   var h='<table class="shows-tbl"><thead><tr>'
-    +'<th>Date</th><th>DJ</th><th>Fee</th><th>BS Target</th><th>BS Actual</th>'
+    +'<th>Date</th><th>DJ</th><th>Fee</th><th>BS Target</th><th>BS Actual</th><th>Ticket Sales</th>'
     +'<th>ROI Tgt</th><th>ROI Act</th><th>Status</th>'
     +'</tr></thead><tbody>';
   recs.forEach(function(r){
@@ -870,6 +874,8 @@ function renderAllShows(){
     h+='<td>'+$k(fee)+'</td>';
     h+='<td>'+$k(bsM)+'</td>';
     h+='<td class="'+bCls+'"><b>'+$k(r.bs_a)+'</b></td>';
+    var asTix=_showTickets(r);
+    h+='<td>'+(asTix>0?$k(asTix):'-')+'</td>';
     h+='<td>'+rx1(roiT)+'</td>';
     h+='<td class="'+rCls+'"><b>'+rx(r.roi_a)+'</b></td>';
     h+='<td><span class="pill '+stPill+'">'+stLabel+'</span></td>';
@@ -4978,6 +4984,14 @@ function _baselActualBs(venue, date){
   var biz=(typeof _liveBizDate==='function')?_liveBizDate():'';
   return (biz && date<biz) ? 0 : null;
 }
+/** Ticket sales (Toast) for a schedule row, 0 when none. Used by the calendar views. */
+function _showTickets(r){
+  if(!r) return 0;
+  var ta=window._toastActuals;
+  var m=ta && ta.ticketsByVenueDate && ta.ticketsByVenueDate[r.v||r.venue];
+  var v=m && r.d ? +m[r.d] : 0;
+  return isFinite(v) && v>0 ? v : 0;
+}
 /** Toast ticket sales (items named "ticket") for one venue night. Finished nights with none sold are $0; tonight and later stay open (null). */
 function _baselTickets(venue, date){
   var ta=window._toastActuals;
@@ -4998,6 +5012,8 @@ function _baselActualBsTableHtml(){
   var th='padding:5px 10px;border:1px solid #d1d5db;background:#f3f4f6;font-size:12px;text-align:right;white-space:nowrap';
   var td='padding:5px 10px;border:1px solid #d1d5db;font-size:13px;text-align:right;white-space:nowrap';
   var colTot=dates.map(function(){ return null; });
+  var tixCol=dates.map(function(){ return null; });
+  var tixGrand=null;
   var grand=null;
   var h='<div style="margin:8px 0 14px"><div style="font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#48484a;margin-bottom:4px">BASEL \u00b7 Actual BS (Toast)</div>'
     +'<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Segoe UI,Arial,sans-serif"><tr>'
@@ -5011,6 +5027,8 @@ function _baselActualBsTableHtml(){
       if(!has) return '<td style="'+td+';color:#c7c7cc">\u2013</td>';
       var a=_baselActualBs(v.name, d);
       if(a!=null){ tot=(tot||0)+a; colTot[i]=(colTot[i]||0)+a; }
+      var tx=_baselTickets(v.name, d);
+      if(tx!=null){ tixCol[i]=(tixCol[i]||0)+tx; tixGrand=(tixGrand||0)+tx; }
       return '<td style="'+td+(a==null?';color:#8e8e93':';font-weight:700')+'">'+(a==null?'\u2014':money(a))+'</td>';
     }).join('');
     if(tot!=null) grand=(grand||0)+tot;
@@ -5019,7 +5037,10 @@ function _baselActualBsTableHtml(){
   });
   h+='<tr><td style="'+td+';text-align:left;font-weight:800;background:#f9fafb">All locations</td>'
     +colTot.map(function(t){ return '<td style="'+td+';font-weight:800;background:#f9fafb">'+(t==null?'\u2014':money(t))+'</td>'; }).join('')
-    +'<td style="'+td+';font-weight:800;background:#f9fafb">'+(grand==null?'\u2014':money(grand))+'</td></tr></table></div>';
+    +'<td style="'+td+';font-weight:800;background:#f9fafb">'+(grand==null?'\u2014':money(grand))+'</td></tr>'
+    +'<tr><td style="'+td+';text-align:left;font-weight:700">Ticket Sales</td>'
+    +tixCol.map(function(t){ return '<td style="'+td+(t>0?';font-weight:700':';color:#8e8e93')+'">'+(t==null?'\u2014':money(t))+'</td>'; }).join('')
+    +'<td style="'+td+';font-weight:800">'+(tixGrand==null?'\u2014':money(tixGrand))+'</td></tr></table></div>';
   try{ h+=_baselPerfTableHtml(dates, m); }catch(e){ console.warn('Basel performance table failed', e); }
   return h;
 }
