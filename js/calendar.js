@@ -4124,7 +4124,8 @@ function _buildForecastFlashEmailPack(opts){
       document.body.classList.remove('printing-forecast');
       var html='<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1c1c1e;line-height:1.5">';
       html+='<p>Hi team,</p>';
-      try{ html+=_baselActualBsTableHtml(); }catch(eAb){ console.warn('Basel actual BS table failed', eAb); }
+      /* Past performance (Actual BS + performances by location) is for the morning flash only; the afternoon flash is the Basel tracker. */
+      if(!pm) try{ html+=_baselActualBsTableHtml(); }catch(eAb){ console.warn('Basel actual BS table failed', eAb); }
       if(pm){
         html+='<p>Please find below our BASEL Tracker update as of <b>'+todayLabel+'</b>, by location and by day.</p>';
         html+='<p>We will be sending a second flash to compare the morning flash sales as well as yesterday, to track traction.</p>';
