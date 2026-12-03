@@ -4978,6 +4978,14 @@ function _baselActualBs(venue, date){
   var biz=(typeof _liveBizDate==='function')?_liveBizDate():'';
   return (biz && date<biz) ? 0 : null;
 }
+/** Toast ticket sales (items named "ticket") for one venue night. Finished nights with none sold are $0; tonight and later stay open (null). */
+function _baselTickets(venue, date){
+  var ta=window._toastActuals;
+  var m=ta && ta.ticketsByVenueDate && ta.ticketsByVenueDate[venue];
+  if(m && m[date]!=null && isFinite(+m[date])) return +m[date];
+  var biz=(typeof _liveBizDate==='function')?_liveBizDate():'';
+  return (biz && date<biz) ? 0 : null;
+}
 /** Small email table: ACTUAL bottle service per location and Basel day, plus totals. Plain HTML for the email body. */
 function _baselActualBsTableHtml(){
   var m=_baselAfternoonModel();
@@ -5035,7 +5043,7 @@ function _baselPerfTableHtml(dates, m){
   var h='<div style="margin:0 0 14px"><div style="font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#48484a;margin-bottom:4px">BASEL \u00b7 Performances by location</div>'
     +'<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Segoe UI,Arial,sans-serif"><tr>'
     +'<th style="'+th+';text-align:left">Day</th><th style="'+th+';text-align:left">Location</th><th style="'+th+';text-align:left">Performance</th>'
-    +'<th style="'+th+'">Cost</th><th style="'+th+'">BS Target</th><th style="'+th+'">BS Actual</th><th style="'+th+'">% Target</th>'
+    +'<th style="'+th+'">Cost</th><th style="'+th+'">BS Target</th><th style="'+th+'">BS Actual</th><th style="'+th+'">Ticket Sales</th><th style="'+th+'">% Target</th>'
     +'<th style="'+th+'">ROI Target</th><th style="'+th+'">ROI Actual</th><th style="'+th+';text-align:center">Result</th></tr>';
   rows.forEach(function(r){
     var venue=r.v||r.venue, v=short[venue]||{short:venue,color:'#475569'};
@@ -5043,6 +5051,7 @@ function _baselPerfTableHtml(dates, m){
     var fee=+(r.fee!=null?r.fee:r.cost)||0;
     var done=biz && r.d<biz, tonight=biz && r.d===biz;
     var act=_baselActualBs(venue, r.d);
+    var tix=_baselTickets(venue, r.d);
     var roi=act!=null ? (r.roi_a!=null && +r.roi_a>0 && done ? +r.roi_a : (fee>0 ? act/fee : null)) : null;
     var res, resCol, resBg;
     if(act!=null && (done||tonight)){
@@ -5061,6 +5070,7 @@ function _baselPerfTableHtml(dates, m){
       +'<td style="'+td+'">'+(fee?money(fee):'\u2014')+'</td>'
       +'<td style="'+td+'">'+(t.bs_m>0?money(t.bs_m):'\u2014')+'</td>'
       +'<td style="'+td+(act!=null?';font-weight:800':';color:#8e8e93')+'">'+(act!=null?money(act):'\u2014')+'</td>'
+      +'<td style="'+td+(tix!=null&&tix>0?';font-weight:700':';color:#8e8e93')+'">'+(tix!=null?money(tix):'\u2014')+'</td>'
       +'<td style="'+td+'">'+pct+'</td>'
       +'<td style="'+td+'">'+(t.roi_t>0?(+t.roi_t).toFixed(2)+'x':'\u2014')+'</td>'
       +'<td style="'+td+(roi!=null?';font-weight:800':';color:#8e8e93')+'">'+(roi!=null?roi.toFixed(2)+'x':'\u2014')+'</td>'
