@@ -5029,7 +5029,7 @@ function _baselActualBsTableHtml(){
   var tixGrand=null;
   var _bizNow=(typeof _liveBizDate==='function')?_liveBizDate():'';
   var grand=null;
-  var h='<div style="margin:8px 0 14px"><div style="font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#48484a;margin-bottom:4px">BASEL \u00b7 Actual BS (Toast)</div>'
+  var h='<div style="margin:8px 0 14px"><div style="font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#48484a;margin-bottom:4px">BASEL \u00b7 Actual BS + Tickets</div>'
     +'<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Segoe UI,Arial,sans-serif"><tr>'
     +'<th style="'+th+';text-align:left">Location</th>'
     +dates.map(function(d){ return '<th style="'+th+'">'+_baselDayLabel(d)+'</th>'; }).join('')
@@ -5040,11 +5040,16 @@ function _baselActualBsTableHtml(){
       var has=v.items.some(function(it){ return it.date===d; });
       if(!has) return '<td style="'+td+';color:#c7c7cc">\u2013</td>';
       var a=_baselActualBs(v.name, d);
-      if(a!=null){ tot=(tot||0)+a; colTot[i]=(colTot[i]||0)+a; }
       var tx=_baselTickets(v.name, d);
       if(tx!=null && _bizNow && d>_bizNow) tx=null; /* advance sales for nights that have not started are not an actual yet */
-      if(tx!=null){ tixCol[i]=(tixCol[i]||0)+tx; tixGrand=(tixGrand||0)+tx; }
-      return '<td style="'+td+(a==null?';color:#8e8e93':';font-weight:700')+'">'+(a==null?'\u2014':money(a))+'</td>';
+      /* Cell = Toast BS + FourVenues tickets. A night with no BS yet stays open. */
+      if(a!=null){
+        var cell=a+(tx>0?tx:0);
+        tot=(tot||0)+cell; colTot[i]=(colTot[i]||0)+cell;
+        if(tx!=null){ tixCol[i]=(tixCol[i]||0)+tx; tixGrand=(tixGrand||0)+tx; }
+        return '<td style="'+td+';font-weight:700">'+money(cell)+'</td>';
+      }
+      return '<td style="'+td+';color:#8e8e93">\u2014</td>';
     }).join('');
     if(tot!=null) grand=(grand||0)+tot;
     h+='<tr><td style="'+td+';text-align:left;font-weight:700;color:'+v.color+'">'+v.short+'</td>'+cells
@@ -5053,13 +5058,10 @@ function _baselActualBsTableHtml(){
   h+='<tr><td style="'+td+';text-align:left;font-weight:800;background:#f9fafb">All locations</td>'
     +colTot.map(function(t){ return '<td style="'+td+';font-weight:800;background:#f9fafb">'+(t==null?'\u2014':money(t))+'</td>'; }).join('')
     +'<td style="'+td+';font-weight:800;background:#f9fafb">'+(grand==null?'\u2014':money(grand))+'</td></tr>'
-    +'<tr><td style="'+td+';text-align:left;font-weight:700">Ticket Sales</td>'
-    +tixCol.map(function(t){ return '<td style="'+td+(t>0?';font-weight:700':';color:#8e8e93')+'">'+(t==null?'\u2014':money(t))+'</td>'; }).join('')
-    +'<td style="'+td+';font-weight:800">'+(tixGrand==null?'\u2014':money(tixGrand))+'</td></tr>'
-    +'<tr><td style="'+td+';text-align:left;font-weight:800;background:#eef2ff">Total (BS + Tickets)</td>'
-    +dates.map(function(d, i){ var s=(colTot[i]==null&&tixCol[i]==null)?null:(colTot[i]||0)+(tixCol[i]||0); return '<td style="'+td+';font-weight:800;background:#eef2ff">'+(s==null?'\u2014':money(s))+'</td>'; }).join('')
-    +'<td style="'+td+';font-weight:800;background:#eef2ff">'+((grand==null&&tixGrand==null)?'\u2014':money((grand||0)+(tixGrand||0)))+'</td></tr></table></div>';
-  h+='<div style="font-size:10px;color:#8e8e93;margin:-8px 0 12px">Ticket Sales = tickets sold in FourVenues (net of refunds). BS = Toast table sales. ROI Actual and Result use BS + Tickets.</div>';
+    +'<tr><td style="'+td+';text-align:left;font-style:italic;color:#6b7280">incl. Ticket Sales</td>'
+    +tixCol.map(function(t){ return '<td style="'+td+';font-style:italic;color:#6b7280">'+(t==null?'\u2014':money(t))+'</td>'; }).join('')
+    +'<td style="'+td+';font-style:italic;color:#6b7280">'+(tixGrand==null?'\u2014':money(tixGrand))+'</td></tr></table></div>';
+  h+='<div style="font-size:10px;color:#8e8e93;margin:-8px 0 12px">Each figure = Toast table sales (BS) + tickets sold in FourVenues (net of refunds). The last row shows the ticket part. ROI Actual and Result use the same total.</div>';
   try{ h+=_baselPerfTableHtml(dates, m); }catch(e){ console.warn('Basel performance table failed', e); }
   return h;
 }
