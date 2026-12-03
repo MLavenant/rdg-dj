@@ -5040,7 +5040,11 @@ function _baselActualBsTableHtml(){
     +'<td style="'+td+';font-weight:800;background:#f9fafb">'+(grand==null?'\u2014':money(grand))+'</td></tr>'
     +'<tr><td style="'+td+';text-align:left;font-weight:700">Ticket Sales</td>'
     +tixCol.map(function(t){ return '<td style="'+td+(t>0?';font-weight:700':';color:#8e8e93')+'">'+(t==null?'\u2014':money(t))+'</td>'; }).join('')
-    +'<td style="'+td+';font-weight:800">'+(tixGrand==null?'\u2014':money(tixGrand))+'</td></tr></table></div>';
+    +'<td style="'+td+';font-weight:800">'+(tixGrand==null?'\u2014':money(tixGrand))+'</td></tr>'
+    +'<tr><td style="'+td+';text-align:left;font-weight:800;background:#eef2ff">Total (BS + Tickets)</td>'
+    +dates.map(function(d, i){ var s=(colTot[i]==null&&tixCol[i]==null)?null:(colTot[i]||0)+(tixCol[i]||0); return '<td style="'+td+';font-weight:800;background:#eef2ff">'+(s==null?'\u2014':money(s))+'</td>'; }).join('')
+    +'<td style="'+td+';font-weight:800;background:#eef2ff">'+((grand==null&&tixGrand==null)?'\u2014':money((grand||0)+(tixGrand||0)))+'</td></tr></table></div>';
+  h+='<div style="font-size:10px;color:#8e8e93;margin:-8px 0 12px">Ticket Sales = Toast ticket items not tied to a table. FourVenues table deposits are already inside BS, so they are not added again. ROI Actual and Result use BS + Tickets.</div>';
   try{ h+=_baselPerfTableHtml(dates, m); }catch(e){ console.warn('Basel performance table failed', e); }
   return h;
 }
@@ -5064,7 +5068,7 @@ function _baselPerfTableHtml(dates, m){
   var h='<div style="margin:0 0 14px"><div style="font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#48484a;margin-bottom:4px">BASEL \u00b7 Performances by location</div>'
     +'<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Segoe UI,Arial,sans-serif"><tr>'
     +'<th style="'+th+';text-align:left">Day</th><th style="'+th+';text-align:left">Location</th><th style="'+th+';text-align:left">Performance</th>'
-    +'<th style="'+th+'">Cost</th><th style="'+th+'">BS Target</th><th style="'+th+'">BS Actual</th><th style="'+th+'">Ticket Sales</th><th style="'+th+'">% Target</th>'
+    +'<th style="'+th+'">Cost</th><th style="'+th+'">BS Target</th><th style="'+th+'">BS Actual</th><th style="'+th+'">Ticket Sales</th><th style="'+th+'">Total</th><th style="'+th+'">% Target</th>'
     +'<th style="'+th+'">ROI Target</th><th style="'+th+'">ROI Actual</th><th style="'+th+';text-align:center">Result</th></tr>';
   rows.forEach(function(r){
     var venue=r.v||r.venue, v=short[venue]||{short:venue,color:'#475569'};
@@ -5073,18 +5077,19 @@ function _baselPerfTableHtml(dates, m){
     var done=biz && r.d<biz, tonight=biz && r.d===biz;
     var act=_baselActualBs(venue, r.d);
     var tix=_baselTickets(venue, r.d);
-    var roi=act!=null ? (r.roi_a!=null && +r.roi_a>0 && done ? +r.roi_a : (fee>0 ? act/fee : null)) : null;
+    /* Total actual = BS + ticket sales; it feeds ROI Actual, % Target and the Beat/Missed result in this email. */
+    var total=act!=null ? act+(tix>0?tix:0) : null;
+    var roi=total!=null ? (fee>0 ? total/fee : null) : null;
     var res, resCol, resBg;
-    if(act!=null && (done||tonight)){
-      var hit=(t.roi_t>0 && roi!=null) ? roi>=t.roi_t : (t.bs_m>0 ? act>=t.bs_m : null);
-      if(done && r.beat!=null && r.beat!=='') hit=!!+r.beat;
+    if(total!=null && (done||tonight)){
+      var hit=(t.roi_t>0 && roi!=null) ? roi>=t.roi_t : (t.bs_m>0 ? total>=t.bs_m : null);
       if(tonight){ res='Live'; resCol='#1d4ed8'; resBg='#dbeafe'; }
       else if(hit===true){ res='Beat'; resCol='#15803d'; resBg='#dcfce7'; }
       else if(hit===false){ res='Missed'; resCol='#b91c1c'; resBg='#fee2e2'; }
       else { res='\u2014'; resCol='#8e8e93'; resBg=''; }
     } else if(done){ res='No data'; resCol='#8e8e93'; resBg=''; }
     else { res=tonight?'Tonight':'Pending'; resCol=tonight?'#1d4ed8':'#92400e'; resBg=tonight?'#dbeafe':'#fef3c7'; }
-    var pct=(act!=null && t.bs_m>0) ? Math.round(act/t.bs_m*100)+'%' : '\u2014';
+    var pct=(total!=null && t.bs_m>0) ? Math.round(total/t.bs_m*100)+'%' : '\u2014';
     h+='<tr><td style="'+td+';text-align:left">'+_baselDayLabel(r.d)+'</td>'
       +'<td style="'+td+';text-align:left;font-weight:700;color:'+v.color+'">'+esc(v.short)+'</td>'
       +'<td style="'+td+';text-align:left;font-weight:700;white-space:normal;min-width:140px">'+esc(r.dj||'\u2014')+'</td>'
@@ -5092,6 +5097,7 @@ function _baselPerfTableHtml(dates, m){
       +'<td style="'+td+'">'+(t.bs_m>0?money(t.bs_m):'\u2014')+'</td>'
       +'<td style="'+td+(act!=null?';font-weight:800':';color:#8e8e93')+'">'+(act!=null?money(act):'\u2014')+'</td>'
       +'<td style="'+td+(tix!=null&&tix>0?';font-weight:700':';color:#8e8e93')+'">'+(tix!=null?money(tix):'\u2014')+'</td>'
+      +'<td style="'+td+(total!=null?';font-weight:800':';color:#8e8e93')+'">'+(total!=null?money(total):'\u2014')+'</td>'
       +'<td style="'+td+'">'+pct+'</td>'
       +'<td style="'+td+'">'+(t.roi_t>0?(+t.roi_t).toFixed(2)+'x':'\u2014')+'</td>'
       +'<td style="'+td+(roi!=null?';font-weight:800':';color:#8e8e93')+'">'+(roi!=null?roi.toFixed(2)+'x':'\u2014')+'</td>'
