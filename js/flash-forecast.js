@@ -714,7 +714,7 @@ function _vipExcludedTiers(venue){
   /* VIP columns only: MILA = Diamond/Prestige/Gold; CN Lounge = Diamond/Platinum/Gold.
      Excel BAR (MILA Booths/Seating, CN Lounge) stays in BS total, not VIP columns.
      Cabana/Deck are beach-club ancillary. */
-  return (venue==='MILA Lounge') ? ['Booths','Seating']
+  return (venue==='MILA Lounge') ? ['Booths','Seating','MM Club']
        : (venue==='Casa Neos Lounge') ? ['Lounge']
        : ['Cabana','Deck'];
 }

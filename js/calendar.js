@@ -4973,7 +4973,10 @@ function _baselActualBs(venue, date){
   var live=window._liveNight;
   if(live && live.date===date && live.salesByVenue && live.salesByVenue[venue]!=null && +live.salesByVenue[venue]>0) return +live.salesByVenue[venue];
   var row=(typeof SCHED!=='undefined'?SCHED:[]).find(function(r){ return r && (r.v||r.venue)===venue && r.d===date; });
-  return row && row.bs_a!=null && +row.bs_a>0 ? +row.bs_a : null;
+  if(row && row.bs_a!=null && +row.bs_a>0) return +row.bs_a;
+  /* A night that is over with no Toast sales is $0, never "no data". Tonight and later stay open (null). */
+  var biz=(typeof _liveBizDate==='function')?_liveBizDate():'';
+  return (biz && date<biz) ? 0 : null;
 }
 /** Small email table: ACTUAL bottle service per location and Basel day, plus totals. Plain HTML for the email body. */
 function _baselActualBsTableHtml(){

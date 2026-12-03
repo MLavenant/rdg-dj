@@ -7,7 +7,7 @@
      nightDetail/<Venue_YYYY-MM-DD> toast.tables (sales per table), fv.bookings (price, tables, when sold)
    This page replaces Bottle Service Monthly Summary. */
 var ND_DB_URL='https://rdg-dj-dashboard-default-rtdb.firebaseio.com';
-var ND_TIER_ORDER=['Diamond','Prestige','Platinum','Gold','Riverwalk','Booths','Seating','Lounge','Cabana','Deck','Other'];
+var ND_TIER_ORDER=['Diamond','Prestige','Platinum','Gold','Riverwalk','MM Club','Booths','Seating','Lounge','Cabana','Deck','Other'];
 var _ndCache={};          /* venue -> {at, map} */
 var _ndDetail={};         /* key -> detail record */
 var _ndOpen={};           /* key -> true when its table list is open */
@@ -179,6 +179,7 @@ function ndRowsFor(venue, recMap){
 /* Only real floor-plan tables count: Cabana/Deck (Beach Club), Booths/Seating (MILA), Lounge bar (CN Lounge) and tables off the plan ("Other") are left out. */
 function ndSkipTier(venue, tier){
   if(tier==='Other') return true;
+  if(tier==='MM Club') return false; /* MM Club tables (MILA 201-208, 501-504) are floor-plan tables on DATA, though not Flash VIP columns */
   var ex=(typeof _vipExcludedTiers==='function')?_vipExcludedTiers(venue):[];
   return ex.indexOf(tier)>=0;
 }
@@ -211,6 +212,7 @@ function ndBuildRow(x){
     var q=out.tiers[k]; anyTier=true;
     soldN+=+q.soldTables||+q.sold||0; soldSales+=+q.totalSales||+q.sales||0;
   });
+  out.tickets=(t&&t.ticketSales!=null)?ndNum(t.ticketSales):null; /* Toast ticket items for the night; 0 when none sold */
   out.tablesSold=t?(anyTier?soldN:ndNum(t.tablesSold)):null;
   out.avgTable=(out.tablesSold>0&&anyTier)?soldSales/out.tablesSold:((out.tablesSold>0&&out.bsA!=null)?out.bsA/out.tablesSold:null);
   var f=rec.fv||null;
@@ -259,11 +261,11 @@ function ndStamp(iso){
 }
 function ndEsc(s){ return (typeof _escHtml==='function')?_escHtml(String(s==null?'':s)):String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
-function ndHeaderHtml(tiers){
+function ndHeaderHtml(tiers, showTix){
   var h='<thead><tr>'
     +'<th class="nd-sticky nd-c1">Date</th><th class="nd-sticky nd-c2">DJ</th>'
     +'<th>DJ Cost</th><th>ROI Target</th><th>BS Target</th><th>BS Actual</th><th>ROI Actual</th><th>Result</th>'
-    +'<th>Tables sold</th><th>Avg / table</th>';
+    +'<th>Tables sold</th><th>Avg / table</th>'+(showTix?'<th>Ticket sales</th>':'');
   tiers.forEach(function(t){ h+='<th class="nd-tier">'+ndEsc(t)+'</th>'; });
   h+='<th class="nd-fvh">FV tables</th><th class="nd-fvh">FV sold $</th><th class="nd-fvh">FV avg / table</th><th class="nd-fvh">First sold</th><th class="nd-fvh">Days ahead</th><th class="nd-fvh">Below min</th>';
   h+='</tr></thead>';
@@ -285,7 +287,7 @@ function ndTierCell(row, t){
   }
   return h+'</td>';
 }
-function ndRowHtml(row, tiers, colspan){
+function ndRowHtml(row, tiers, colspan, showTix){
   var cls=(typeof perfTone==='function')?perfTone(row.bsA,row.bsT,row.fee,row.roiA,row.roiT):'';
   var st=(typeof toneStyle==='function')?toneStyle(cls):'';
   var h='<tr class="nd-row'+(_ndOpen[row.key]?' open':'')+'" onclick="ndToggle(\''+row.key+'\')">';
@@ -299,6 +301,7 @@ function ndRowHtml(row, tiers, colspan){
   h+='<td>'+(row.beat==null?'-':'<span class="pill '+(row.beat?'p-beat':'p-miss')+'">'+(row.beat?'Beat':'Miss')+'</span>')+'</td>';
   h+='<td>'+(row.tablesSold!=null?'<b>'+row.tablesSold+'</b>':'<span class="nd-nil">-</span>')+'</td>';
   h+='<td>'+ndMoney(row.avgTable)+'</td>';
+  if(showTix) h+='<td>'+(row.tickets==null?'<span class="nd-nil">-</span>':(row.tickets>0?ndMoney(row.tickets):'$0'))+'</td>';
   tiers.forEach(function(t){ h+=ndTierCell(row,t); });
   h+='<td class="nd-fvc">'+(row.fvTables!=null?row.fvTables:'-')+'</td>';
   h+='<td class="nd-fvc">'+ndMoney(row.fvPrice)+'</td>';
@@ -380,7 +383,9 @@ function renderData(skipLoad){
     rows.sort(function(a,b){ return a.date<b.date?1:(a.date>b.date?-1:(a.venue<b.venue?-1:1)); });
     var tiers=ndTierNames(rows);
     _ndLastRows=rows; _ndLastTiers=tiers;
-    var colspan=10+tiers.length+6;
+    var showTix=rows.some(function(r){ return r.tickets!=null; });
+    var tixTot=rows.reduce(function(s,r){ return s+(r.tickets||0); },0);
+    var colspan=10+(showTix?1:0)+tiers.length+6;
     var nights=rows.length, withBs=rows.filter(function(r){ return r.bsA!=null; });
     var totBs=withBs.reduce(function(s,r){ return s+r.bsA; },0);
     var totFee=withBs.reduce(function(s,r){ return s+(r.fee||0); },0);
@@ -398,14 +403,15 @@ function renderData(skipLoad){
       +'<div class="nd-card"><b>'+(tNights?Math.round(tSold/tNights*10)/10:'-')+'</b><span>Tables sold / night</span></div>'
       +'<div class="nd-card"><b>'+(tSold>0?ndMoney(tBs/tSold):'-')+'</b><span>Avg per table</span></div>'
       +'<div class="nd-card"><b>'+saved+'/'+nights+'</b><span>Targets saved</span></div>'
+      +(showTix?'<div class="nd-card"><b>'+(tixTot>0?ndMoney(tixTot):'$0')+'</b><span>Ticket sales</span></div>':'')
       +'</div>';
     if(!rows.length){
       host.innerHTML=h+'<div class="empty">No nights for this selection.</div>';
       return;
     }
     h+='<div class="nd-note">ROI Target and BS Target are saved the night they are played and do not change with Venue ROI Rules. Only floor-plan tables are counted (no Cabana, Deck, Booths, Seating or bar tables). BS Actual is still the full night total. FourVenues columns show what each table sold for and when it was sold. Click a night for its table list.</div>';
-    h+='<div class="nd-wrap"><table class="nd-tbl">'+ndHeaderHtml(tiers)+'<tbody>';
-    rows.forEach(function(r){ h+=ndRowHtml(r,tiers,colspan); });
+    h+='<div class="nd-wrap"><table class="nd-tbl">'+ndHeaderHtml(tiers,showTix)+'<tbody>';
+    rows.forEach(function(r){ h+=ndRowHtml(r,tiers,colspan,showTix); });
     h+='</tbody></table></div>';
     host.innerHTML=h;
   };
@@ -424,12 +430,12 @@ function renderData(skipLoad){
 }
 function ndExportCsv(){
   var rows=_ndLastRows||[], tiers=_ndLastTiers||[];
-  var head=['Location','Date','DJ','DJ Cost','ROI Target','BS Target','BS Actual','ROI Actual','Result','Tables sold','Avg per table'];
+  var head=['Location','Date','DJ','DJ Cost','ROI Target','BS Target','BS Actual','ROI Actual','Result','Tables sold','Avg per table','Ticket sales'];
   tiers.forEach(function(t){ head.push(t+' sold'); head.push(t+' total'); head.push(t+' sales'); head.push(t+' avg'); head.push(t+' min'); head.push(t+' FV tables'); head.push(t+' FV $'); });
   head=head.concat(['FV tables','FV sold $','FV avg per table','First sold','Last sold','Days ahead','Below min']);
   var out=[head];
   rows.forEach(function(r){
-    var line=[r.venue,r.date,r.dj,r.fee,ndRound(r.roiT,2),r.bsT,r.bsA,ndRound(r.roiA,2),r.beat==null?'':(r.beat?'Beat':'Miss'),r.tablesSold,ndRound(r.avgTable,0)];
+    var line=[r.venue,r.date,r.dj,r.fee,ndRound(r.roiT,2),r.bsT,r.bsA,ndRound(r.roiA,2),r.beat==null?'':(r.beat?'Beat':'Miss'),r.tablesSold,ndRound(r.avgTable,0),r.tickets];
     tiers.forEach(function(t){
       var x=r.tiers[t]||{}, f=r.fvTiers[t]||{};
       line.push(x.soldTables!=null?x.soldTables:x.sold, x.totalTables!=null?x.totalTables:x.total, x.totalSales!=null?x.totalSales:x.sales, x.avgPerTable, x.minPerTable, f.tables, f.price);
