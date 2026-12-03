@@ -4984,9 +4984,20 @@ function _baselActualBs(venue, date){
   var biz=(typeof _liveBizDate==='function')?_liveBizDate():'';
   return (biz && date<biz) ? 0 : null;
 }
-/** Ticket sales (Toast) for a schedule row, 0 when none. Used by the calendar views. */
+/** Ticket sales FourVenues sold for one venue night (net of refunds), or null when FourVenues has no record of the night. */
+function _fvTicketSales(venue, date){
+  var f=window._fvTickets;
+  var m=f && f.byVenueDate && f.byVenueDate[venue];
+  var c=m && m[date];
+  if(c==null) return null;
+  var v=+(typeof c==='object' ? c.sales : c);
+  return isFinite(v) ? v : null;
+}
+/** Ticket sales for a schedule row, 0 when none. FourVenues is the source; Toast (table-less ticket items) only when FourVenues has no record. */
 function _showTickets(r){
   if(!r) return 0;
+  var fvT=_fvTicketSales(r.v||r.venue, r.d);
+  if(fvT!=null) return fvT>0 ? fvT : 0;
   var ta=window._toastActuals;
   var m=ta && ta.ticketsByVenueDate && ta.ticketsByVenueDate[r.v||r.venue];
   var v=m && r.d ? +m[r.d] : 0;
@@ -4994,6 +5005,8 @@ function _showTickets(r){
 }
 /** Toast ticket sales (items named "ticket") for one venue night. Finished nights with none sold are $0; tonight and later stay open (null). */
 function _baselTickets(venue, date){
+  var fvT=_fvTicketSales(venue, date);
+  if(fvT!=null) return fvT;
   var ta=window._toastActuals;
   var m=ta && ta.ticketsByVenueDate && ta.ticketsByVenueDate[venue];
   if(m && m[date]!=null && isFinite(+m[date])) return +m[date];
@@ -5044,7 +5057,7 @@ function _baselActualBsTableHtml(){
     +'<tr><td style="'+td+';text-align:left;font-weight:800;background:#eef2ff">Total (BS + Tickets)</td>'
     +dates.map(function(d, i){ var s=(colTot[i]==null&&tixCol[i]==null)?null:(colTot[i]||0)+(tixCol[i]||0); return '<td style="'+td+';font-weight:800;background:#eef2ff">'+(s==null?'\u2014':money(s))+'</td>'; }).join('')
     +'<td style="'+td+';font-weight:800;background:#eef2ff">'+((grand==null&&tixGrand==null)?'\u2014':money((grand||0)+(tixGrand||0)))+'</td></tr></table></div>';
-  h+='<div style="font-size:10px;color:#8e8e93;margin:-8px 0 12px">Ticket Sales = Toast ticket items not tied to a table. FourVenues table deposits are already inside BS, so they are not added again. ROI Actual and Result use BS + Tickets.</div>';
+  h+='<div style="font-size:10px;color:#8e8e93;margin:-8px 0 12px">Ticket Sales = tickets sold in FourVenues (net of refunds). BS = Toast table sales. ROI Actual and Result use BS + Tickets.</div>';
   try{ h+=_baselPerfTableHtml(dates, m); }catch(e){ console.warn('Basel performance table failed', e); }
   return h;
 }

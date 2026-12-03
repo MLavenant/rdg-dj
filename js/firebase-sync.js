@@ -1764,6 +1764,18 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
     }
   });
 
+  /* FourVenues ticket sales per venue night (what we sold in FourVenues). Display only: BS / ROI / Beat in the app stay Toast BS. */
+  window._fvTickets = null;
+  window._fbDb.ref('rdg/fvTickets').on('value', function(snap){
+    window._fvTickets = snap.val() || null;
+    if(window._fbReady){
+      if(typeof _calUiBusy==='function' && _calUiBusy()){ window._calPendingRefresh='go'; return; }
+      if(curView==='calendar') go();
+      else if(curView==='allshows') renderAllShows();
+      else if(curView==='data' && typeof renderData==='function') renderData(true);
+    }
+  });
+
   /* Toast LIVE night-of BS — view removed; keep listener for any residual writes */
   window._liveNight = null;
   window._fbDb.ref('rdg/liveNight').on('value', function(snap){

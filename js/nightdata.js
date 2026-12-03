@@ -212,7 +212,9 @@ function ndBuildRow(x){
     var q=out.tiers[k]; anyTier=true;
     soldN+=+q.soldTables||+q.sold||0; soldSales+=+q.totalSales||+q.sales||0;
   });
-  out.tickets=(t&&t.ticketSales!=null)?ndNum(t.ticketSales):null; /* Toast ticket items for the night; 0 when none sold */
+  /* Ticket sales = what FourVenues sold for the night; the Toast figure (table-less ticket items) only when FourVenues has none. */
+  var fvT=(typeof _fvTicketSales==='function')?_fvTicketSales(x.venue,x.date):null;
+  out.tickets=fvT!=null?fvT:((t&&t.ticketSales!=null)?ndNum(t.ticketSales):null);
   out.tablesSold=t?(anyTier?soldN:ndNum(t.tablesSold)):null;
   out.avgTable=(out.tablesSold>0&&anyTier)?soldSales/out.tablesSold:((out.tablesSold>0&&out.bsA!=null)?out.bsA/out.tablesSold:null);
   var f=rec.fv||null;
