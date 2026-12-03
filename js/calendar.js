@@ -5027,6 +5027,7 @@ function _baselActualBsTableHtml(){
   var colTot=dates.map(function(){ return null; });
   var tixCol=dates.map(function(){ return null; });
   var tixGrand=null;
+  var _bizNow=(typeof _liveBizDate==='function')?_liveBizDate():'';
   var grand=null;
   var h='<div style="margin:8px 0 14px"><div style="font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#48484a;margin-bottom:4px">BASEL \u00b7 Actual BS (Toast)</div>'
     +'<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Segoe UI,Arial,sans-serif"><tr>'
@@ -5041,6 +5042,7 @@ function _baselActualBsTableHtml(){
       var a=_baselActualBs(v.name, d);
       if(a!=null){ tot=(tot||0)+a; colTot[i]=(colTot[i]||0)+a; }
       var tx=_baselTickets(v.name, d);
+      if(tx!=null && _bizNow && d>_bizNow) tx=null; /* advance sales for nights that have not started are not an actual yet */
       if(tx!=null){ tixCol[i]=(tixCol[i]||0)+tx; tixGrand=(tixGrand||0)+tx; }
       return '<td style="'+td+(a==null?';color:#8e8e93':';font-weight:700')+'">'+(a==null?'\u2014':money(a))+'</td>';
     }).join('');
