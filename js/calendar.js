@@ -4693,7 +4693,8 @@ function _fcastFlashTablesSold(e){
     var d=new Date(e.date+'T12:00:00Z');
     var mon=new Date(d.getTime()-((d.getUTCDay()+6)%7)*86400000).toISOString().slice(0,10);
     var curMon=getVipWeekRange(0).mon;
-    var off=Math.round((new Date(mon+'T12:00:00Z').getTime()-new Date(curMon+'T12:00:00Z').getTime())/(7*86400000));
+    /* weeksBack semantics: 0 = last complete week, -1 = current week */
+    var off=Math.round((new Date(curMon+'T12:00:00Z').getTime()-new Date(mon+'T12:00:00Z').getTime())/(7*86400000));
     var now=Date.now();
     if(now-_fcastFlashTblCache.t>5000) _fcastFlashTblCache={t:now,w:{}};
     /* The exact venue/show list the Weekly Flash renders for that week. */
