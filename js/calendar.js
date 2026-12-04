@@ -4689,13 +4689,15 @@ function _fcastDatedPlan(e){
 var _fcastFlashTblCache={t:0,w:{}};
 function _fcastFlashTablesSold(e){
   try{
-    if(!e||!e.date||typeof buildVipFromSched!=='function') return null;
+    if(!e||!e.date||typeof _vipCollectFlashVenues!=='function'||typeof getVipWeekRange!=='function') return null;
     var d=new Date(e.date+'T12:00:00Z');
     var mon=new Date(d.getTime()-((d.getUTCDay()+6)%7)*86400000).toISOString().slice(0,10);
-    var sun=new Date(new Date(mon+'T12:00:00Z').getTime()+6*86400000).toISOString().slice(0,10);
+    var curMon=getVipWeekRange(0).mon;
+    var off=Math.round((new Date(mon+'T12:00:00Z').getTime()-new Date(curMon+'T12:00:00Z').getTime())/(7*86400000));
     var now=Date.now();
     if(now-_fcastFlashTblCache.t>5000) _fcastFlashTblCache={t:now,w:{}};
-    var vs=_fcastFlashTblCache.w[mon]||(_fcastFlashTblCache.w[mon]=buildVipFromSched(mon,sun));
+    /* The exact venue/show list the Weekly Flash renders for that week. */
+    var vs=_fcastFlashTblCache.w[mon]||(_fcastFlashTblCache.w[mon]=_vipCollectFlashVenues(off));
     var list=Array.isArray(vs)?vs:Object.keys(vs||{}).map(function(k){return vs[k];});
     var v=list.find(function(x){ return x && x.venue===e.venue; });
     var sh=v&&(v.shows||[]).find(function(s){ return s.date===e.date; });
