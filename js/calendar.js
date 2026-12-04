@@ -4698,7 +4698,7 @@ function _fcastFlashTablesSold(e){
     if(now-_fcastFlashTblCache.t>5000) _fcastFlashTblCache={t:now,w:{}};
     /* The exact venue/show list the Weekly Flash renders for that week. */
     var vs=_fcastFlashTblCache.w[mon]||(_fcastFlashTblCache.w[mon]=_vipCollectFlashVenues(off));
-    var list=Array.isArray(vs)?vs:Object.keys(vs||{}).map(function(k){return vs[k];});
+    var list=Array.isArray(vs)?vs:((vs&&vs.venues)||[]);
     var v=list.find(function(x){ return x && x.venue===e.venue; });
     var sh=v&&(v.shows||[]).find(function(s){ return s.date===e.date; });
     return (sh && sh.tablesActual!=null) ? +sh.tablesActual : null;
