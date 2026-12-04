@@ -4679,6 +4679,16 @@ function _fcastBarChartHtml(rows, venueTitle){
   return h;
 }
 /* Details table for PDF page 2 / Forecast layout (Artist, fee, ROI, Actual, Target, tables left, upside, %) */
+/* Table inventory for a forecast event. A dated floor-plan range (Art Basel, 45 tables) is the inventory;
+   otherwise the night's own total, then the floor plan as the fallback. */
+function _fcastTotalTables(e){
+  if(!e) return 0;
+  var fp=(typeof getVipFloorPlan==='function')?getVipFloorPlan(e.venue, e.date):null;
+  var fpB=fp ? (fp.budget||0) : ((typeof _vipFloorPlan!=='undefined' && _vipFloorPlan[e.venue]) ? (_vipFloorPlan[e.venue].budget||0) : 0);
+  var drop=(typeof roiFloorPlanDropFor==='function')?roiFloorPlanDropFor(e.venue, e.date):null;
+  if(drop && drop.end && fpB>0) return fpB;
+  return (e.totalTables>0 ? e.totalTables : fpB) || 0;
+}
 function _fcastDetailsTableHtml(events, venueShort){
   var rows = (events||[]).slice();
   var title = (venueShort||'VENUE')+' BOOKING PERFORMANCE : DETAILS';
@@ -4712,7 +4722,7 @@ function _fcastDetailsTableHtml(events, venueShort){
     var roi = e.roiTarget || (fee>0 && tgt>0 ? Math.round((tgt/fee)*10)/10 : (fee>0 && act>0 ? Math.round((act/fee)*10)/10 : 0));
     var fpPlan = (typeof getVipFloorPlan==='function') ? getVipFloorPlan(e.venue, e.date) : null;
     var fpBudget = fpPlan ? (fpPlan.budget||0) : ((typeof _vipFloorPlan!=='undefined' && _vipFloorPlan[e.venue]) ? (_vipFloorPlan[e.venue].budget||0) : 0);
-    var totTables = (e.totalTables>0 ? e.totalTables : fpBudget) || 0;
+    var totTables = _fcastTotalTables(e);
     var booked = e.bookedTables || 0;
     var tablesLeft = totTables>0 ? Math.max(0, totTables - booked) : null;
     var upside = tgt>0 ? Math.max(0, tgt - act) : 0;
@@ -6047,12 +6057,13 @@ function renderForecast(venueIdx, view){
       } else { h += '?'; }
       h += '</td>';
       h += '<td style="font-size:10px;color:'+(neededPerWeek>0?'#f59e0b':'var(--ink3)')+'">'+paceStr+'</td>';
-      h += '<td>'+(e.totalTables>0?'<b>'+e.bookedTables+'</b><span style="color:var(--ink3)">/'+e.totalTables+'</span>':'?')+'</td>';
+      var _tt=_fcastTotalTables(e);
+      h += '<td>'+(_tt>0?'<b>'+e.bookedTables+'</b><span style="color:var(--ink3)">/'+_tt+'</span>':'?')+'</td>';
       h += '<td style="font-size:10px;color:'+(days<=7?'#ef4444':days<=14?'#f59e0b':'var(--ink3)')+'">'+days+'d</td>';
       // Pacing sparkline
       var _pk = (e.venue+'_'+e.date).replace(/[^a-zA-Z0-9_-]/g,'_');
       var _ph = window._pacingData ? window._pacingData[_pk] : null;
-      h += '<td>'+_sparkline(_ph, e.totalTables)+'</td>';
+      h += '<td>'+_sparkline(_ph, _tt)+'</td>';
       h += '</tr>';
     });
     h += '</tbody></table></div>';
