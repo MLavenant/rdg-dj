@@ -781,6 +781,16 @@ function _vipCollectFlashVenues(weekOffset){
       });
     });
   }
+  /* Basel nights: tables sold = the Basel Tracker count, so Flash, tracker and details agree. */
+  if(typeof _baselTrackerTables==='function'){
+    (venues||[]).forEach(function(v){
+      (v.shows||[]).forEach(function(sh){
+        if(typeof roiFloorPlanDropFor!=='function' || !roiFloorPlanDropFor(v.venue, sh.date)) return;
+        var bt=_baselTrackerTables(v.venue, sh.date);
+        if(bt!=null && bt>0) sh.tablesActual=bt;
+      });
+    });
+  }
   var order = ['Casa Neos Beach Club','MILA Lounge','Casa Neos Lounge'];
   var byName={};
   (venues||[]).forEach(function(v){ byName[v.venue]=v; });

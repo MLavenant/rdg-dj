@@ -4687,8 +4687,26 @@ function _fcastDatedPlan(e){
 }
 /* Tables sold exactly as the Weekly Flash counts them (same week builder), so "# Table Left" matches the Flash. */
 var _fcastFlashTblCache={t:0,w:{}};
+/** Tables sold per the Basel Tracker (FourVenues bookings) — the number everyone sees on the tracker. */
+function _baselTrackerTables(venue, date){
+  try{
+    var raw=window._baselTracker;
+    if(!raw||!venue||!date) return null;
+    var vs=(raw.venues&&raw.venues.length)?raw.venues:[{key:'casa_neos_bc',name:raw.venue||'Casa Neos Beach Club',nights:raw.nights}];
+    for(var i=0;i<vs.length;i++){
+      var v=vs[i];
+      if(_baselVenueName(v)!==venue) continue;
+      var ns=v.nights||[];
+      for(var j=0;j<ns.length;j++){
+        if(ns[j]&&ns[j].date===date&&ns[j].bookings!=null) return +ns[j].bookings||0;
+      }
+    }
+  }catch(err){}
+  return null;
+}
 function _fcastFlashTablesSold(e){
   try{
+    if(e&&e.date){ var _bt=_baselTrackerTables(e.venue, e.date); if(_bt!=null) return _bt; }
     if(!e||!e.date||typeof _vipCollectFlashVenues!=='function'||typeof getVipWeekRange!=='function') return null;
     var d=new Date(e.date+'T12:00:00Z');
     var mon=new Date(d.getTime()-((d.getUTCDay()+6)%7)*86400000).toISOString().slice(0,10);
