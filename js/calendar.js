@@ -5072,6 +5072,8 @@ function _baselActualBsTableHtml(){
   try{ h+=_baselPerfTableHtml(dates, m); }catch(e){ console.warn('Basel performance table failed', e); }
   return h;
 }
+/** Scheduled performances that never took place, hidden from the Basel email tables: venue|date|DJ (upper case). */
+var _BASEL_EMAIL_SKIP=['Casa Neos Lounge|2026-12-02|ONOMA'];
 /** Email table: every Basel performance (DJ) by day and location with fee, target, actual BS, ROI and result; later nights stay Pending. */
 function _baselPerfTableHtml(dates, m){
   var from=dates[0], to=dates[dates.length-1];
@@ -5079,7 +5081,11 @@ function _baselPerfTableHtml(dates, m){
   var names=m.venues.map(function(v){ return v.name; });
   var rows=(typeof SCHED!=='undefined'?SCHED:[]).filter(function(r){
     var v=r && (r.v||r.venue);
-    return r && r.d && r.d>=from && r.d<=to && names.indexOf(v)>=0 && (r.dj||r.fee);
+    if(!(r && r.d && r.d>=from && r.d<=to && names.indexOf(v)>=0 && (r.dj||r.fee))) return false;
+    /* Performances that did not happen stay out of the email: marked cancelled in the schedule, or listed here. */
+    if(r._s==='cancel' || /cancel|withdraw|did not (happen|perform)|no[- ]show/i.test(String(r.note||'')+' '+String(r.djStatus||''))) return false;
+    if(_BASEL_EMAIL_SKIP.indexOf(v+'|'+r.d+'|'+String(r.dj||'').toUpperCase())>=0) return false;
+    return true;
   });
   if(!rows.length) return '';
   var order={}; names.forEach(function(n,i){ order[n]=i; });
@@ -5107,7 +5113,7 @@ function _baselPerfTableHtml(dates, m){
     var res, resCol, resBg;
     if(total!=null && (done||tonight)){
       var hit=(t.roi_t>0 && roi!=null) ? roi>=t.roi_t : (t.bs_m>0 ? total>=t.bs_m : null);
-      if(tonight){ res='Live'; resCol='#1d4ed8'; resBg='#dbeafe'; }
+      if(tonight){ res='Tonight'; resCol='#1d4ed8'; resBg='#dbeafe'; }
       else if(hit===true){ res='Beat'; resCol='#15803d'; resBg='#dcfce7'; }
       else if(hit===false){ res='Missed'; resCol='#b91c1c'; resBg='#fee2e2'; }
       else { res='\u2014'; resCol='#8e8e93'; resBg=''; }
