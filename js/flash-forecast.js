@@ -771,6 +771,15 @@ function _vipCollectFlashVenues(weekOffset){
     });
   } else {
     venues = buildVipFromSched(range.mon, range.sun);
+    /* An empty Toast row must not hide live FourVenues booked tables. */
+    (venues||[]).forEach(function(v){
+      (v.shows||[]).forEach(function(sh){
+        if(sh && !(+sh.tablesActual>0)){
+          var lt=_vipResolveTables(v.venue, sh.date, null);
+          if(lt!=null && +lt>0) sh.tablesActual=+lt;
+        }
+      });
+    });
   }
   var order = ['Casa Neos Beach Club','MILA Lounge','Casa Neos Lounge'];
   var byName={};
