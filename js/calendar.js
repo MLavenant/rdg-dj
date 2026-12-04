@@ -4681,6 +4681,27 @@ function _fcastBarChartHtml(rows, venueTitle){
 /* Details table for PDF page 2 / Forecast layout (Artist, fee, ROI, Actual, Target, tables left, upside, %) */
 /* Table inventory for a forecast event. A dated floor-plan range (Art Basel, 45 tables) is the inventory;
    otherwise the night's own total, then the floor plan as the fallback. */
+function _fcastDatedPlan(e){
+  var drop=(e && typeof roiFloorPlanDropFor==='function')?roiFloorPlanDropFor(e.venue, e.date):null;
+  return !!(drop && drop.end);
+}
+/* Tables sold exactly as the Weekly Flash counts them (same week builder), so "# Table Left" matches the Flash. */
+var _fcastFlashTblCache={t:0,w:{}};
+function _fcastFlashTablesSold(e){
+  try{
+    if(!e||!e.date||typeof buildVipFromSched!=='function') return null;
+    var d=new Date(e.date+'T12:00:00Z');
+    var mon=new Date(d.getTime()-((d.getUTCDay()+6)%7)*86400000).toISOString().slice(0,10);
+    var sun=new Date(new Date(mon+'T12:00:00Z').getTime()+6*86400000).toISOString().slice(0,10);
+    var now=Date.now();
+    if(now-_fcastFlashTblCache.t>5000) _fcastFlashTblCache={t:now,w:{}};
+    var vs=_fcastFlashTblCache.w[mon]||(_fcastFlashTblCache.w[mon]=buildVipFromSched(mon,sun));
+    var list=Array.isArray(vs)?vs:Object.keys(vs||{}).map(function(k){return vs[k];});
+    var v=list.find(function(x){ return x && x.venue===e.venue; });
+    var sh=v&&(v.shows||[]).find(function(s){ return s.date===e.date; });
+    return (sh && sh.tablesActual!=null) ? +sh.tablesActual : null;
+  }catch(err){ return null; }
+}
 function _fcastTotalTables(e){
   if(!e) return 0;
   var fp=(typeof getVipFloorPlan==='function')?getVipFloorPlan(e.venue, e.date):null;
@@ -4724,6 +4745,7 @@ function _fcastDetailsTableHtml(events, venueShort){
     var fpBudget = fpPlan ? (fpPlan.budget||0) : ((typeof _vipFloorPlan!=='undefined' && _vipFloorPlan[e.venue]) ? (_vipFloorPlan[e.venue].budget||0) : 0);
     var totTables = _fcastTotalTables(e);
     var booked = e.bookedTables || 0;
+    if(_fcastDatedPlan(e)){ var _fs=_fcastFlashTablesSold(e); if(_fs!=null) booked=_fs; } /* Art Basel: same sold count as the Flash */
     var tablesLeft = totTables>0 ? Math.max(0, totTables - booked) : null;
     var upside = tgt>0 ? Math.max(0, tgt - act) : 0;
     if(tablesLeft!=null && totTables>0 && tgt>0){
@@ -6058,7 +6080,8 @@ function renderForecast(venueIdx, view){
       h += '</td>';
       h += '<td style="font-size:10px;color:'+(neededPerWeek>0?'#f59e0b':'var(--ink3)')+'">'+paceStr+'</td>';
       var _tt=_fcastTotalTables(e);
-      h += '<td>'+(_tt>0?'<b>'+e.bookedTables+'</b><span style="color:var(--ink3)">/'+_tt+'</span>':'?')+'</td>';
+      var _bk=e.bookedTables; if(_fcastDatedPlan(e)){ var _fs2=_fcastFlashTablesSold(e); if(_fs2!=null) _bk=_fs2; }
+      h += '<td>'+(_tt>0?'<b>'+_bk+'</b><span style="color:var(--ink3)">/'+_tt+'</span>':'?')+'</td>';
       h += '<td style="font-size:10px;color:'+(days<=7?'#ef4444':days<=14?'#f59e0b':'var(--ink3)')+'">'+days+'d</td>';
       // Pacing sparkline
       var _pk = (e.venue+'_'+e.date).replace(/[^a-zA-Z0-9_-]/g,'_');
