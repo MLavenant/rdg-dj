@@ -444,13 +444,13 @@ var FV_3D_TABLES = {
     {name:'SLIP',color:'rgb(96,165,250)',minimum:5000,capacity:8,tables:['D4','D5']}
   ],
   /* Art Basel — live casa-neos.com/casaneos-beach-club map, Fri Dec 4 – Sun Dec 6 2026 only.
-     Essential×4 · Premier×10 · Grand×2 · Select×7 · Signature×15 · Reserve×5 · Slip×5.
+     Essential×4 · Premier×10 · Grand×2 · Select×4 · Signature×15 · Reserve×5 · Slip×5 = 45 tables (floor plan as of Dec 4).
      Night prices override these Saturday anchors in calcTierPricesForShow. */
   'casa-neos-beach-club-basel':[
     {name:'ESSENTIAL',color:'rgb(22,163,74)',minimum:14000,capacity:8,tables:['24','25','26','27']},
-    {name:'PREMIER',color:'rgb(96,165,250)',minimum:20000,capacity:10,tables:['33','34','46','51','52','53','54','55','P67','P68']},
+    {name:'PREMIER',color:'rgb(96,165,250)',minimum:20000,capacity:10,tables:['33','34','46','51','52','53','54','55','P66','P67']},
     {name:'GRAND',color:'rgb(161,161,170)',minimum:50000,capacity:15,tables:['P61','P62']},
-    {name:'SELECT',color:'rgb(168,85,247)',minimum:13000,capacity:8,tables:['P70','P74','P75','P76','P77','P78','P79']},
+    {name:'SELECT',color:'rgb(168,85,247)',minimum:13000,capacity:8,tables:['P74','P75','P76','P77']},
     {name:'SIGNATURE',color:'rgb(234,179,8)',minimum:18000,capacity:8,tables:['31','32','35','36','41','42','43','44','45','P63','P64','P65','P71','P72','P73']},
     {name:'RESERVE',color:'rgb(248,72,52)',minimum:10000,capacity:8,tables:['19','20','21','22','23']},
     {name:'SLIP',color:'rgb(248,72,52)',minimum:10000,capacity:8,tables:['D1','D2','D3','D4','D5']}
@@ -555,11 +555,10 @@ var FV_3D_HOTSPOTS = {
     '51':[5.045,0.287,-5.933],'52':[2.756,0.287,-5.721],'53':[0.462,0.287,-5.933],
     '54':[-2.952,0.287,-3.793],'55':[-6.410,0.287,3.591],
     'P61':[-8.984,0.607,0.446],'P62':[-8.526,0.607,-1.474],'P63':[-4.979,0.578,-4.940],
-    'P64':[-5.217,0.574,-6.130],'P65':[-7.324,0.584,-6.130],'P67':[-11.765,0.607,-4.034],
-    'P68':[-12.146,0.607,-2.090],'P71':[-14.262,0.782,-2.446],'P72':[-13.879,1.026,-4.160],
+    'P64':[-5.217,0.574,-6.130],'P65':[-7.324,0.584,-6.130],'P66':[-11.765,0.607,-4.034],
+    'P67':[-12.146,0.607,-2.090],'P71':[-14.262,0.782,-2.446],'P72':[-13.879,1.026,-4.160],
     'P73':[-15.822,0.786,-3.627],'P74':[-14.712,0.794,-6.035],'P75':[-16.444,0.794,-6.035],
-    'P76':[-17.460,0.794,-5.196],'P77':[-18.382,0.778,-2.395],'P78':[-17.103,0.794,-1.585],
-    'P79':[-15.493,0.794,-1.040],
+    'P76':[-17.460,0.794,-5.196],'P77':[-18.382,0.778,-2.395],
     'D3':[17.365,0.351,8.067],'D4':[7.631,0.351,7.827],'D5':[-2.134,0.351,7.269]
   }
 };
@@ -710,10 +709,15 @@ function ensureDefaultRoiFloorPlans(){
     });
   }
   /* Art Basel — Casa Neos Beach Club, Fri Dec 4 – Sun Dec 6 2026 only. */
+  /* 45-table floor plan: P66 present; P68, P70, P78 and P79 gone. A saved drop still holding the old 48-table list is refreshed. */
+  function basel45Tables(plan){
+    var ids=[]; (plan.tables||[]).forEach(function(t){ (t.tables||[]).forEach(function(x){ ids.push(String(x)); }); });
+    return ids.length===45 && ids.indexOf('P66')>=0 && ids.indexOf('P68')<0 && ids.indexOf('P78')<0;
+  }
   function baselPlanIsCurrent(plan){
     if(!plan||!/neos-big\.glb\?v=7/.test(plan.modelUrl||'')) return false;
     var names=(plan.tables||[]).map(function(t){ return String(t.name||'').toUpperCase(); });
-    return names.indexOf('ESSENTIAL')>=0 && names.indexOf('SLIP')>=0;
+    return names.indexOf('ESSENTIAL')>=0 && names.indexOf('SLIP')>=0 && basel45Tables(plan);
   }
   if(!hasPreset('Casa Neos Beach Club','casa-neos-beach-club-basel')){
     ROI_FLOOR_PLANS.fp_cnbc_basel_20261204={

@@ -5629,7 +5629,7 @@ function renderBaselTracker(targetEl, forceAll, cmp){
     if(v && v.key==='casa_neos_lounge') return 'Casa Neos Lounge';
     return '';
   }
-  /* Tables on that night's floor plan (Basel Beach Club is 48, so 3 nights = 144). */
+  /* Tables on that night's floor plan (Basel Beach Club is 45, so 3 nights = 135). */
   function nightInventory(venueName, dateStr){
     if(!venueName||!dateStr||typeof getVipFloorPlan!=='function') return 0;
     var plan=getVipFloorPlan(venueName, dateStr);
