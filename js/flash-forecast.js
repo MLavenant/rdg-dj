@@ -716,7 +716,7 @@ function _vipExcludedTiers(venue){
      Cabana/Deck are beach-club ancillary. */
   return (venue==='MILA Lounge') ? ['Booths','Seating','MM Club']
        : (venue==='Casa Neos Lounge') ? ['Lounge']
-       : ['Cabana','Deck'];
+       : ['Cabana','Deck','Other'];
 }
 
 function _vipSectionTitle(main, sub){
