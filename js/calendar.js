@@ -4921,17 +4921,92 @@ function _baselVenueName(v){
 function _baselNightCmp(venueName, date, rev){
   return _fcastSnapsFor({venue:venueName, date:date}, _fcastDayDelta(venueName, date, rev, 0));
 }
+/** ACTUAL sales of a night that is over: Toast bottle service + FourVenues ticket sales (same number as the calendar BS Actual). null while the night is tonight or later. */
+function _baselNightActual(venueName, date){
+  var biz=(typeof _liveBizDate==='function')?_liveBizDate():'';
+  if(!biz || !date || !(date<biz) || typeof _baselActualBs!=='function') return null;
+  var a=_baselActualBs(venueName, date);
+  if(a==null) return null;
+  return a + ((typeof _tixInBs==='function') ? (+_tixInBs(venueName, date)||0) : 0);
+}
+/**
+ * Copy of the Basel Tracker data where every night that is over carries its ACTUAL sales instead of the FourVenues
+ * booking total. Nights/venues/totals are flagged (_actual, _fvRevenue keeps the FourVenues figure) so referrer and
+ * channel tables, which are FourVenues bookings, still add up.
+ */
+function _baselActualize(raw){
+  if(!raw || !raw.nights) return raw;
+  var out={}, k;
+  for(k in raw) out[k]=raw[k];
+  var actByKeyDate={}, deltaByDate={}, totalDelta=0, anyAct=false, lastAct='';
+  function cloneNights(v, name){
+    var vd=0;
+    var ns=(v.nights||[]).map(function(n){
+      if(!n || !n.date) return n;
+      var a=_baselNightActual(name, n.date);
+      if(a==null) return n;
+      var n2={}; for(var kk in n) n2[kk]=n[kk];
+      n2._fvRevenue=+n.totalRevenue||0; n2._actual=true; n2.totalRevenue=a;
+      var d=a-n2._fvRevenue; vd+=d;
+      deltaByDate[n.date]=(deltaByDate[n.date]||0)+d;
+      actByKeyDate[(v.key||name)+'|'+n.date]=a;
+      anyAct=true; if(n.date>lastAct) lastAct=n.date;
+      return n2;
+    });
+    return {nights:ns, delta:vd};
+  }
+  if(raw.venues && raw.venues.length){
+    out.venues=raw.venues.map(function(v){
+      var r=cloneNights(v, _baselVenueName(v));
+      var v2={}; for(var kk in v) v2[kk]=v[kk];
+      v2.nights=r.nights;
+      v2._fvRevenue=+v.totalRevenue||0;
+      v2.totalRevenue=v2._fvRevenue + r.delta;
+      totalDelta+=r.delta;
+      return v2;
+    });
+    out.nights=(raw.nights||[]).map(function(n){
+      if(!n || deltaByDate[n.date]==null) return n;
+      var n2={}; for(var kk in n) n2[kk]=n[kk];
+      n2._fvRevenue=+n.totalRevenue||0;
+      n2.totalRevenue=n2._fvRevenue + deltaByDate[n.date];
+      var bv={}, all=true, any=false;
+      Object.keys(n.byVenue||{}).forEach(function(key){
+        var c={}; for(var kk in n.byVenue[key]) c[kk]=n.byVenue[key][kk];
+        var a=actByKeyDate[key+'|'+n.date];
+        if(a!=null){ c.revenue=a; c._actual=true; any=true; } else all=false;
+        bv[key]=c;
+      });
+      n2.byVenue=bv; n2._actual=any && all;
+      return n2;
+    });
+  } else {
+    var one={key:'casa_neos_bc', name:raw.venue||'Casa Neos Beach Club', nights:raw.nights};
+    var r1=cloneNights(one, one.name);
+    out.nights=r1.nights; totalDelta+=r1.delta;
+  }
+  out._fvRevenue=+raw.totalRevenue||0;
+  out.totalRevenue=out._fvRevenue + totalDelta;
+  out._actualThrough=anyAct ? lastAct : '';
+  return out;
+}
+/** Small ACTUAL label for a night that is over. */
+function _baselActualTag(onDark){
+  return '<i class="bsl-actual" style="display:block;font-style:normal;font-size:10px;font-weight:900;letter-spacing:.09em;line-height:1.3;color:'+(onDark?'#86efac':'#15803d')+'">ACTUAL</i>';
+}
 function _baselNightItems(v){
   var name = _baselVenueName(v);
   return (v.nights||[]).filter(function(n){ return n && n.date; }).map(function(n){
-    return { venue:name, date:n.date, rev:+n.totalRevenue||0, tb:+n.bookings||0 };
+    return { venue:name, date:n.date, rev:+n.totalRevenue||0, tb:+n.bookings||0, actual:!!n._actual };
   });
 }
 /** Sum a set of nights. Deltas only use nights that have the comparison snapshot. */
 function _baselCmpSum(items){
   var t = {n:items.length, now:0, prev:0, prevN:0, prevNow:0, bod:0, bodN:0, bodNow:0};
   items.forEach(function(it){
-    if(it.prev===undefined){ var s=_baselNightCmp(it.venue, it.date, it.rev); it.prev=s.prev; it.bod=s.bod; }
+    /* An ACTUAL night is Toast sales, not comparable with FourVenues snapshots, so it carries no delta. */
+    if(it.actual){ it.prev=null; it.bod=null; }
+    else if(it.prev===undefined){ var s=_baselNightCmp(it.venue, it.date, it.rev); it.prev=s.prev; it.bod=s.bod; }
     t.now += it.rev;
     if(it.prev!=null){ t.prevN++; t.prev += it.prev; t.prevNow += it.rev; }
     if(it.bod!=null){ t.bodN++; t.bod += it.bod; t.bodNow += it.rev; }
@@ -4959,7 +5034,7 @@ function _baselDayLabel(date){
   return isNaN(d.getTime()) ? date : d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
 }
 function _baselAfternoonModel(){
-  var raw = window._baselTracker;
+  var raw = _baselActualize(window._baselTracker);
   if(!raw || !raw.nights) return null;
   var venues = (raw.venues && raw.venues.length) ? raw.venues : [{
     key:'casa_neos_bc', name:raw.venue||'Casa Neos Beach Club', totalRevenue:raw.totalRevenue,
@@ -5012,14 +5087,15 @@ function _baselAfternoonHtml(){
       h += '<div class="bsl-venue-day" style="background:'+c.soft+'">'
          + '<span style="color:'+c.ink+'">'+_baselDayLabel(it.date)+'</span>'
          + '<b>'+money(it.rev)+'</b><em>'+it.tb+' tb</em>'
-         + _baselDeltaTag(it.bod!=null ? it.rev-it.bod : null, 'morning')
-         + _baselDeltaTag(it.prev!=null ? it.rev-it.prev : null, 'yesterday')
+         + (it.actual ? _baselActualTag()
+            : _baselDeltaTag(it.bod!=null ? it.rev-it.bod : null, 'morning')
+              + _baselDeltaTag(it.prev!=null ? it.rev-it.prev : null, 'yesterday'))
          + '</div>';
     });
     h += '</div></div>';
   });
   h += '</div>';
-  h += '<div class="bsl-muted" style="font-size:10px">morning = first FourVenues sync today &middot; yesterday = first sync yesterday &middot; nights with no bookings then count as $0.</div>';
+  h += '<div class="bsl-muted" style="font-size:10px">morning = first FourVenues sync today &middot; yesterday = first sync yesterday &middot; nights with no bookings then count as $0. ACTUAL = Toast bottle service + FourVenues ticket sales for nights that are over.</div>';
   h += '</div>';
   return h;
 }
@@ -5649,7 +5725,7 @@ if(!window._bslFitBound){
 function renderBaselTracker(targetEl, forceAll, cmp){
   var el = targetEl || document.getElementById('baselBody');
   if(!el) return;
-  var raw = window._baselTracker || null;
+  var raw = _baselActualize(window._baselTracker || null);
   var showY = (cmp==='yday');   /* morning flash: show vs yesterday on totals, locations and days */
   function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
   function money(n){
@@ -5757,6 +5833,9 @@ function renderBaselTracker(targetEl, forceAll, cmp){
   (data.nights||[]).forEach(function(n){ nightsByDate[n.date] = n; });
   var refs = (data.referrers || []).slice();
   var total = +data.totalRevenue || 0;
+  /* Referrer and channel tables are FourVenues bookings, so they are measured against the FourVenues total. */
+  var fvTotal = data._fvRevenue!=null ? +data._fvRevenue : total;
+  var actThrough = raw._actualThrough || '';
   /* Share to one decimal, so small channels do not round to 0% or 100%. */
   function pct1(part, whole){ return whole>0 ? (Math.round(part/whole*1000)/10).toFixed(1)+'%' : '0.0%'; }
   function baselDistributionHtml(){
@@ -5879,6 +5958,7 @@ function renderBaselTracker(targetEl, forceAll, cmp){
     + '<div class="bsl-hero-title">BASEL Tracker'+(isAll?'':' · '+esc(venueShort(data)))+'</div>'
     + '<div class="bsl-hero-sub">'+esc(venueLine)+'</div></div>'
     + '<div class="bsl-hero-right"><div class="bsl-hero-total">'+money(total)+'</div>'
+    + (actThrough ? '<div class="bsl-hero-sub" style="font-weight:800;color:#86efac">ACTUAL through '+dayLabel(actThrough,{weekday:'short', month:'short', day:'numeric'})+' &middot; FourVenues bookings after</div>' : '')
     + '<div class="bsl-hero-sub">'+occLabel(data.totalBookings, isAll?venues.reduce(function(s,v){ return s+spanInventory(v); },0):spanInventory(data))+' · '+refs.length+' referrers</div>'
     + (function(){
         var tgt=isAll?venues.reduce(function(s,v){ var t=spanTarget(v); return t!=null?s+t:s; },0):spanTarget(data);
@@ -5908,7 +5988,8 @@ function renderBaselTracker(targetEl, forceAll, cmp){
       (v.nights||[]).forEach(function(n, i){
         var c = baselDayColor(n.date, i);
         h += '<div class="bsl-venue-day" style="background:'+c.soft+'"><span style="color:'+c.ink+'">'+dayLabel(n.date,{weekday:'short'})+'</span><b>'+money(n.totalRevenue)+'</b><em>'+(n.bookings||0)+' tb</em>'
-          + (showY ? (function(){ var s=_baselNightCmp(venueFullName(v), n.date, +n.totalRevenue||0); return _baselDeltaTag(s.prev!=null ? (+n.totalRevenue||0)-s.prev : null, 'yesterday'); })() : '')
+          + (n._actual ? _baselActualTag()
+             : (showY ? (function(){ var s=_baselNightCmp(venueFullName(v), n.date, +n.totalRevenue||0); return _baselDeltaTag(s.prev!=null ? (+n.totalRevenue||0)-s.prev : null, 'yesterday'); })() : ''))
           + '</div>';
       });
       h += '</div></div>';
@@ -5937,7 +6018,8 @@ function renderBaselTracker(targetEl, forceAll, cmp){
       + '<div class="bsl-day-body">';
     if(!isAll) h += '<div class="bsl-day-dj" style="color:'+c.ink+'">'+esc(artistLabel(n.dj, d, data.name))+'</div>';
     h += '<div class="bsl-day-sales">'+money(n.totalRevenue)+'</div>'
-      + (showY ? _baselDeltaTag(_baselCmpSum(isAll
+      + (n._actual ? _baselActualTag() : '')
+      + ((showY && !n._actual) ? _baselDeltaTag(_baselCmpSum(isAll
           ? venues.reduce(function(a,v){ return a.concat(_baselNightItems(v).filter(function(it){ return it.date===d; })); }, [])
           : _baselNightItems(data).filter(function(it){ return it.date===d; })).dPrev, 'vs yesterday', 'div') : '')
       + '<div class="bsl-day-meta">'+occLabel(daySold, dayInv)+'</div>'
@@ -5986,7 +6068,7 @@ function renderBaselTracker(targetEl, forceAll, cmp){
     return '<td class="bsl-muted">\u2014</td>';
   }
   refs.forEach(function(r){
-    var share = pct(+r.totalRevenue||0, total);
+    var share = pct(+r.totalRevenue||0, fvTotal);
     var col = refColor[r.name];
     h += '<tr><td class="left bsl-ref-name"><span class="bsl-dot" style="background:'+col+'"></span>'+esc(r.name||'No referrer')+'</td>';
     dates.forEach(function(d, i){
@@ -6004,15 +6086,15 @@ function renderBaselTracker(targetEl, forceAll, cmp){
     h += '<tr class="bsl-total-row"><td class="left">Total</td>';
     dates.forEach(function(d){
       var n = nightsByDate[d];
-      h += '<td>'+money(n?n.totalRevenue:0)+' <span class="bsl-cell-sub">'+(n?n.bookings||0:0)+' tb</span></td>';
+      h += '<td>'+money(n ? (n._fvRevenue!=null ? n._fvRevenue : n.totalRevenue) : 0)+' <span class="bsl-cell-sub">'+(n?n.bookings||0:0)+' tb</span></td>';
     });
     if(isAll) venues.forEach(function(v){
-      h += '<td>'+money(v.totalRevenue)+' <span class="bsl-cell-sub">'+(v.totalBookings||0)+' tb</span></td>';
+      h += '<td>'+money(v._fvRevenue!=null ? v._fvRevenue : v.totalRevenue)+' <span class="bsl-cell-sub">'+(v.totalBookings||0)+' tb</span></td>';
     });
-    h += '<td>'+money(total)+'</td><td>'+(data.totalBookings||0)+'</td><td class="left">100%</td></tr>';
+    h += '<td>'+money(fvTotal)+'</td><td>'+(data.totalBookings||0)+'</td><td class="left">100%</td></tr>';
   }
   h += '</tbody></table></div>';
-  h += '<div class="bsl-foot">Sales = FourVenues reservation price for accepted + not-completed bookings (same as Forecast). Tables = spaces on that reservation, separated by a comma. Referrer = FourVenues PPRR; “No referrer” when none is set. Channel: web = guest booked on the FourVenues page, PRO = entered inside FourVenues PRO.</div>';
+  h += '<div class="bsl-foot">ACTUAL = nights that are over, as Toast bottle service plus FourVenues ticket sales (the calendar BS Actual); nights not yet played show FourVenues bookings. Referrer and channel tables stay FourVenues bookings. Sales = FourVenues reservation price for accepted + not-completed bookings (same as Forecast). Tables = spaces on that reservation, separated by a comma. Referrer = FourVenues PPRR; “No referrer” when none is set. Channel: web = guest booked on the FourVenues page, PRO = entered inside FourVenues PRO.</div>';
   h += '</div></div>';
   el.innerHTML = h;
   if(targetEl) return;
