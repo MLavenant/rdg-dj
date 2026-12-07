@@ -2700,7 +2700,280 @@ function _flashPtdTail(venue, asOfDate, name, opts){
   }
   return opener+'.';
 }
+function _flashMoney(n, signed){
+  if(n==null || !isFinite(+n)) return '\u2014';
+  var v=Math.round(+n), a=Math.abs(v);
+  var sign=v<0?'-':(signed&&v>0?'+':'');
+  if(a>=1000000) return sign+'$'+(a/1000000).toFixed(2)+'M';
+  if(a>=10000){
+    var k=a/1000;
+    var ks=(Math.abs(k-Math.round(k))<0.05)?String(Math.round(k)):k.toFixed(1);
+    return sign+'$'+ks+'K';
+  }
+  if(a>=1000) return sign+'$'+(a/1000).toFixed(1).replace(/\.0$/,'')+'K';
+  return sign+'$'+a.toLocaleString();
+}
+function _flashPctChg(now, then){
+  if(!(then>0) || now==null || !isFinite(+now)) return null;
+  return (now-then)/then*100;
+}
+function _flashChgTxt(p){
+  if(p==null || !isFinite(p)) return '';
+  var r=Math.round(p*10)/10;
+  var s=(Math.abs(r-Math.round(r))<0.05)?String(Math.round(r)):r.toFixed(1);
+  return (r>0?'+':'')+s+'%';
+}
+function _flashRoiX(n){
+  if(n==null || !isFinite(+n)) return null;
+  return (Math.round(+n*10)/10).toFixed(1);
+}
+function _flashDjPretty(s){
+  var n=String(s||'').replace(/\s+/g,' ').trim();
+  if(!n) return '';
+  n=n.replace(/[A-Za-z][A-Za-z']*/g, function(w){
+    if(w.length>1 && w===w.toUpperCase()) return w.charAt(0)+w.slice(1).toLowerCase();
+    return w;
+  });
+  return (n.split(/\s+b2b\s+|\s*\/\s*|\s+\+\s+/i)[0]||n).trim();
+}
+function _flashPoss(name){
+  return /s$/i.test(name)?(name+"'"):(name+"'s");
+}
+function _flashDayName(date){
+  var d=new Date(String(date||'')+'T12:00:00Z');
+  if(isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US',{weekday:'long', timeZone:'UTC'});
+}
+function _flashShiftDay(date, days){
+  var d=new Date(String(date)+'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate()+days);
+  return d.toISOString().slice(0,10);
+}
+function _flashTierTitle(t){
+  var s=String(t||'');
+  if(!s) return '';
+  return s.charAt(0).toUpperCase()+s.slice(1).toLowerCase();
+}
+/** One past night from the calendar, else the 2025 performance file. */
+function _flashHistNight(venue, date){
+  var rows=(typeof SCHED!=='undefined'?SCHED:[]);
+  for(var i=0;i<rows.length;i++){
+    var r=rows[i];
+    if(!r||r._s==='empty'||(r.v||r.venue)!==venue||r.d!==date) continue;
+    if(r.bs_a==null || !(+r.bs_a>0)) continue;
+    var fee=+(r.fee||r.cost||0)||0;
+    var tgt=(typeof showTargets==='function')?showTargets(r):null;
+    var min=tgt&&tgt.bs_m!=null?+tgt.bs_m:null;
+    return {date:date, dj:r.dj, bs:+r.bs_a, fee:fee, min:min, roi:fee>0?+r.bs_a/fee:null};
+  }
+  var db=(typeof FV_PERF_DB!=='undefined'&&Array.isArray(FV_PERF_DB))?FV_PERF_DB:[];
+  for(var j=0;j<db.length;j++){
+    var x=db[j];
+    if(!x||x.venue!==venue||x.date!==date||!(+x.finalBs>0)) continue;
+    var f=+(x.fee||0)||0;
+    return {date:date, dj:x.dj, bs:+x.finalBs, fee:f, min:null, roi:f>0?+x.finalBs/f:null};
+  }
+  return null;
+}
+function _flashVenueRecap(d){
+  var shows=((d&&d.shows)||[]).filter(function(s){ return s && s.date && s.bsActual!=null && (+s.bsMin>0 || +s.bsActual>0); });
+  if(!shows.length || !d.venue) return '';
+  var name=d.venue;
+  var measured=shows.filter(function(s){ return +s.bsMin>0; });
+  var beat=measured.filter(function(s){ return +s.bsActual>=+s.bsMin; });
+  var miss=measured.filter(function(s){ return +s.bsActual<+s.bsMin; });
+  var bs=shows.reduce(function(s,sh){ return s+(+sh.bsActual||0); },0);
+  var min=measured.reduce(function(s,sh){ return s+(+sh.bsMin||0); },0);
+  var fee=shows.reduce(function(s,sh){ return s+(+sh.fee||0); },0);
+  var tblA=shows.reduce(function(s,sh){ return s+(+sh.tablesActual||0); },0);
+  var tblB=shows.reduce(function(s,sh){ return s+(+sh.tablesBudget||0); },0);
+  var weekMon=_flashWeekMon(shows);
+  var excl=(typeof _vipExcludedTiers==='function')?_vipExcludedTiers(name):['Cabana','Deck','Other'];
+
+  var open=name+': Last week '+beat.length+' of '+measured.length+' show'+(measured.length===1?'':'s')+' beat '+(measured.length===1?'its':'their')+' ROI target';
+  if(measured.length && measured.length<=4){
+    var bits=beat.map(function(s){
+      var a=_flashRoiX(_flashShowRoi(s)), t=_flashRoiX(_flashShowRoiTarget(s));
+      return (a&&t)?(_flashDjPretty(s.dj)+' '+a+'x vs '+t+'x'):'';
+    }).filter(Boolean);
+    if(bits.length && bits.length===beat.length) open+=' ('+bits.join(', ')+')';
+  }
+  var close=miss.filter(function(s){
+    var gap=(+s.bsMin||0)-(+s.bsActual||0);
+    var ra=_flashShowRoi(s), rt=_flashShowRoiTarget(s);
+    return gap>0 && (gap<=1500 || (ra!=null && rt!=null && (rt-ra)<=0.4));
+  });
+  if(close.length===1){
+    var c=close[0];
+    var gap=(+c.bsMin||0)-(+c.bsActual||0);
+    var ra=_flashRoiX(_flashShowRoi(c)), rt=_flashRoiX(_flashShowRoiTarget(c));
+    open+=', and '+_flashDjPretty(c.dj)+' missed by only '+_flashMoney(gap)+(ra&&rt?' ('+ra+'x vs '+rt+'x)':'');
+  }
+  open+=', with BS of '+_flashMoney(bs)+' vs a '+_flashMoney(min)+' minimum ('+_flashMoney(bs-min, true)+')';
+  if(tblB>0) open+=' and '+tblA+' of '+tblB+' tables sold';
+  open+='.';
+
+  var sentences=[open];
+
+  /* Records against every earlier week and night on the calendar. */
+  var priorWeeks={}, priorNights=[];
+  (typeof SCHED!=='undefined'?SCHED:[]).forEach(function(r){
+    if(!r||r._s==='empty'||(r.v||r.venue)!==name||!r.d||!(+r.bs_a>0)) return;
+    if(weekMon && r.d>=weekMon) return;
+    var wk=(typeof getISOWeek==='function')?getISOWeek(new Date(r.d+'T12:00:00Z')):r.d;
+    if(!priorWeeks[wk]) priorWeeks[wk]={bs:0, mon:r.d};
+    priorWeeks[wk].bs+=+r.bs_a;
+    if(r.d<priorWeeks[wk].mon) priorWeeks[wk].mon=r.d;
+    priorNights.push({dj:r.dj, bs:+r.bs_a, date:r.d, fee:+(r.fee||r.cost||0)||0});
+  });
+  var weeks=Object.keys(priorWeeks).map(function(k){ return priorWeeks[k]; }).sort(function(a,b){ return b.bs-a.bs; });
+  if(weeks.length && bs>0){
+    var higher=weeks.filter(function(w){ return w.bs>bs+500; });
+    function longDate(iso){ return new Date(iso+'T12:00:00Z').toLocaleDateString('en-US',{month:'long', day:'numeric', timeZone:'UTC'}); }
+    if(!higher.length){
+      sentences.push('It is the best week in the calendar (previous high '+_flashMoney(weeks[0].bs)+').');
+    } else if(higher.length===1){
+      sentences.push('It is the second-best week in the calendar.');
+    } else {
+      var since=higher.map(function(w){ return w.mon; }).sort().pop();
+      var lastLower=null;
+      weeks.forEach(function(w){ if(w.bs<=bs+500 && (!lastLower||w.mon>lastLower)) lastLower=w.mon; });
+      if(lastLower && lastLower<=_flashShiftDay(weekMon,-28) && bs<weeks[0].bs*0.55){
+        sentences.push('It is the lowest BS week since the week of '+longDate(lastLower)+'.');
+      } else if(since){
+        sentences.push('It is the best week since the week of '+longDate(since)+'.');
+      }
+    }
+  }
+  var ranked=shows.slice().sort(function(a,b){ return (+b.bsActual||0)-(+a.bsActual||0); });
+  var recordNights=ranked.filter(function(s){
+    return priorNights.every(function(n){ return n.bs<=(+s.bsActual||0)+1; });
+  });
+  if(recordNights.length>=2){
+    sentences.push(_flashDjPretty(recordNights[0].dj)+' ('+_flashMoney(recordNights[0].bsActual)+') and '+_flashDjPretty(recordNights[1].dj)+' ('+_flashMoney(recordNights[1].bsActual)+') are the two best nights on record.');
+  } else if(recordNights.length===1){
+    sentences.push(_flashPoss(_flashDjPretty(recordNights[0].dj))+' '+_flashMoney(recordNights[0].bsActual)+' is the best night on record'+( /Lounge/i.test(name)?' at the Lounge':'')+'.');
+  }
+  var roiBest=shows.filter(function(s){
+    var roi=_flashShowRoi(s);
+    if(!(roi>0)) return false;
+    return priorNights.every(function(n){ return !(n.fee>0) || (n.bs/n.fee)<=roi+0.05; });
+  }).sort(function(a,b){ return (_flashShowRoi(b)||0)-(_flashShowRoi(a)||0); })[0];
+  if(roiBest && _flashShowRoi(roiBest)>=5){
+    var lastHigher=null;
+    priorNights.forEach(function(n){
+      if(!(n.fee>0)) return;
+      if(n.bs/n.fee>_flashShowRoi(roiBest)+0.05 && (!lastHigher||n.date>lastHigher)) lastHigher=n.date;
+    });
+    var roiBit=_flashDjPretty(roiBest.dj)+"'s "+_flashRoiX(_flashShowRoi(roiBest))+'x is the highest ROI';
+    sentences.push(lastHigher?(roiBit+' since '+new Date(lastHigher+'T12:00:00Z').toLocaleDateString('en-US',{month:'long', day:'numeric', timeZone:'UTC'})+'.'):(roiBit+' on record.'));
+  }
+
+  /* Same weekday last year (52 weeks earlier). */
+  var yBs=0, yFee=0, yBeat=0, yN=0, yAny=false;
+  var nightCmp=[];
+  shows.forEach(function(s){
+    var prev=_flashHistNight(name, _flashShiftDay(s.date, -364));
+    if(!prev) return;
+    yAny=true; yBs+=prev.bs; yFee+=prev.fee||0;
+    if(prev.min!=null){ yN++; if(prev.bs>=prev.min) yBeat++; }
+    var ch=_flashPctChg(+s.bsActual||0, prev.bs);
+    if(ch!=null && Math.abs(ch)>=15) nightCmp.push(_flashDjPretty(s.dj)+"'s "+_flashDayName(s.date)+' was '+_flashChgTxt(ch)+' vs 2025 ('+_flashMoney(s.bsActual)+' vs '+_flashMoney(prev.bs)+')');
+  });
+  if(!yAny){
+    sentences.push('There is no 2025 comparison, as the venue did not operate then.');
+  } else {
+    var yBit='BS is '+_flashChgTxt(_flashPctChg(bs, yBs))+' vs 2025 ('+_flashMoney(yBs)+')';
+    if(fee>0 && yFee>0 && bs>0 && yBs>0){
+      var rNow=fee/bs*100, rThen=yFee/yBs*100;
+      yBit+=', while the DJ cost ratio '+(rNow<=rThen?'improved to ':'moved to ')+rNow.toFixed(1)+'% from '+rThen.toFixed(1)+'%';
+    }
+    sentences.push(yBit+'.');
+    if(yN>0 && measured.length){
+      sentences.push('The ROI beat rate is '+Math.round(beat.length/measured.length*100)+'% vs '+Math.round(yBeat/yN*100)+'%.');
+    }
+    if(nightCmp.length) sentences.push(nightCmp.slice(0,4).join(', and ')+'.');
+  }
+
+  /* Pricing vs volume, from the tiers that count toward VIP. */
+  var tier={};
+  shows.forEach(function(sh){
+    Object.keys(sh.tiers||{}).forEach(function(t){
+      if(excl.indexOf(t)>=0) return;
+      var x=sh.tiers[t]; if(!x) return;
+      if(!tier[t]) tier[t]={sold:0, sales:0, min:+x.minPerTable||0, nights:0, softN:0};
+      var sold=+x.soldTables||0, sales=+x.totalSales||+x.sales||0;
+      if(sold>0){ tier[t].sold+=sold; tier[t].sales+=sales; tier[t].nights++; if((sales/sold)<(+x.minPerTable||0)) tier[t].softN++; }
+    });
+  });
+  var soft=[], healthy=[];
+  Object.keys(tier).forEach(function(t){
+    var x=tier[t];
+    if(!(x.sold>0) || !(x.min>0)) return;
+    var avg=x.sales/x.sold;
+    var bit=_flashTierTitle(t)+' '+_flashMoney(avg)+' vs '+_flashMoney(x.min);
+    if(avg+1<x.min) soft.push({t:t, bit:bit, all:x.softN===x.nights}); else healthy.push(bit);
+  });
+  var thin=shows.filter(function(s){ return +s.tablesBudget>=8 && (+s.tablesActual||0)/(+s.tablesBudget)<0.4; });
+  if(soft.length===1 && healthy.length && thin.length===0){
+    sentences.push('The only gap is pricing: the '+_flashTierTitle(soft[0].t)+' tier averaged '+soft[0].bit.replace(_flashTierTitle(soft[0].t)+' ','')+(soft[0].all?' on all '+shows.length+' nights':'')+'.');
+  } else if(soft.length && !healthy.length && thin.length){
+    sentences.push('This is both volume and pricing: average spend per table was below minimum in every tier ('+soft.map(function(s){ return s.bit; }).slice(0,4).join(', ')+').');
+  } else if(soft.length && !healthy.length){
+    sentences.push('This is mainly pricing: average spend per table was below minimum in every tier ('+soft.map(function(s){ return s.bit; }).slice(0,4).join(', ')+').');
+  } else if(!soft.length && healthy.length && thin.length){
+    var thinTbl=thin.reduce(function(s,sh){ return s+(+sh.tablesActual||0); },0);
+    var thinB=thin.reduce(function(s,sh){ return s+(+sh.tablesBudget||0); },0);
+    var thinDays=thin.map(function(s){ return _flashDayName(s.date); }).filter(Boolean);
+    var dayTxt=thinDays.length===1?thinDays[0]:(thinDays.length===2?thinDays[0]+' and '+thinDays[1]:thinDays.slice(0,-1).join(', ')+' and '+thinDays[thinDays.length-1]);
+    sentences.push('The '+(thin.length===1?'only volume gap was ':'gap is ')+dayTxt+' ('+thinTbl+' of '+thinB+' tables).');
+  } else if(!soft.length && healthy.length && tblB>0 && tblA/tblB>=0.7){
+    sentences.push('Average spend per table was above minimum in every tier ('+healthy.slice(0,4).join(', ')+').');
+  } else if(soft.length===1 && thin.length){
+    sentences.push('This is mainly volume, with one pricing gap in '+_flashTierTitle(soft[0].t)+'.');
+  }
+
+  var mtd=_flashMtdLine(name, shows.reduce(function(m,s){ return (!m||s.date>m)?s.date:m; }, ''));
+  return sentences.join(' ')+(mtd?('\n\n'+mtd):'');
+}
+function _flashMtdLine(venue, asOf){
+  if(!venue||!asOf||typeof fiscalInfoForDate!=='function') return '';
+  var info=fiscalInfoForDate(asOf);
+  var period=fiscalPeriodRange(info.year, info.monthIndex);
+  function roll(year, from, to){
+    var beats=0, n=0, bs=0, any=false;
+    (typeof SCHED!=='undefined'?SCHED:[]).forEach(function(r){
+      if(!r||r._s==='empty'||(r.v||r.venue)!==venue||!r.d||r.d<from||r.d>to) return;
+      if(r.bs_a==null) return;
+      any=true; bs+=+r.bs_a||0;
+      var tgt=(typeof showTargets==='function')?showTargets(r):null;
+      if(tgt&&tgt.bs_m!=null&&+tgt.bs_m>0){ n++; if(+r.bs_a>=+tgt.bs_m) beats++; }
+    });
+    if(!any && year){
+      (typeof FV_PERF_DB!=='undefined'&&Array.isArray(FV_PERF_DB)?FV_PERF_DB:[]).forEach(function(x){
+        if(!x||x.venue!==venue||!x.date||x.date<from||x.date>to||!(+x.finalBs>0)) return;
+        any=true; bs+=+x.finalBs;
+      });
+    }
+    return {beats:beats, n:n, bs:bs, any:any};
+  }
+  var cur=roll(info.year, period.from, asOf<period.to?asOf:period.to);
+  if(!cur.any) return '';
+  var elapsed=Math.round((new Date(asOf+'T12:00:00Z')-new Date(period.from+'T12:00:00Z'))/86400000);
+  var prevP=fiscalPeriodRange(info.year-1, info.monthIndex);
+  var prevTo=_flashShiftDay(prevP.from, Math.max(0, elapsed));
+  if(prevTo>prevP.to) prevTo=prevP.to;
+  var prev=roll(info.year-1, prevP.from, prevTo);
+  var line='MTD: ';
+  if(cur.n) line+=cur.beats+' of '+cur.n+' shows beat target ('+Math.round(cur.beats/cur.n*100)+'%'+(prev.n?(' vs '+Math.round(prev.beats/prev.n*100)+'% in 2025'):'')+'), and BS is '+_flashMoney(cur.bs);
+  else line+='BS is '+_flashMoney(cur.bs);
+  if(prev.any && prev.bs>0) line+=' ('+_flashChgTxt(_flashPctChg(cur.bs, prev.bs))+' vs 2025)';
+  return line+'.';
+}
 function _generateVenueFlashParagraph(d){
+  return _flashVenueRecap(d);
+}
+function _generateVenueFlashParagraphLegacy(d){
   var shows=(d&&d.shows)||[];
   if(!shows.length) return '';
   var name=_flashVenueDisplayName(d.venue, shows);
@@ -3020,7 +3293,10 @@ function _generateWeekFlashNarrative(venues){
     if(ia<0) ia=99; if(ib<0) ib=99;
     return ia-ib;
   });
-  var paras=list.map(_generateVenueFlashParagraph).filter(Boolean);
+  var paras=[];
+  list.forEach(function(v){
+    String(_generateVenueFlashParagraph(v)||'').split(/\n\n/).forEach(function(p){ if(p.trim()) paras.push(p.trim()); });
+  });
   if(!paras.length) return '';
   var weekNum=(list[0]&&list[0].weekKey)?((String(list[0].weekKey).match(/W(\d+)/)||[])[1]||''):'';
   var title=weekNum?('Week '+weekNum+' Narrative'):'Week Narrative';
@@ -4198,9 +4474,7 @@ function prepareVipFlashEmail(){
           return _blobToBase64(pdfBlob).then(function(pdfB64){
             document.body.classList.remove('printing-vip');
             function blurb(d){
-              var full=(typeof _generateVenueFlashParagraph==='function')?_generateVenueFlashParagraph(d||{}):'';
-              var bits=String(full||'').match(/[^.!?]+[.!?]+/g)||(full?[full]:[]);
-              return bits.slice(0,2).join(' ').replace(/\s+/g,' ').trim();
+              return (typeof _generateVenueFlashParagraph==='function')?String(_generateVenueFlashParagraph(d||{})||''):'';
             }
             var order=['Casa Neos Beach Club','Casa Neos Lounge','MILA Lounge'];
             var by={};
@@ -4215,8 +4489,9 @@ function prepareVipFlashEmail(){
               var v=by[name];
               if(!v) return;
               var sentence=blurb(v);
-              html+='<div style="margin:16px 0 4px;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#48484a">'+name+'</div>';
-              if(sentence) html+='<p style="margin:0 0 8px">'+_escHtml(sentence)+'</p>';
+              sentence.split(/\n\n/).forEach(function(para, pi){
+                if(para.trim()) html+='<p style="margin:'+(pi?'4px':'16px')+' 0 10px">'+_escHtml(para.trim())+'</p>';
+              });
             });
             html+='<img src="cid:vipweek@rdg" alt="Last week performance" style="max-width:100%;border:1px solid #e5e5ea;border-radius:8px;display:block;margin-top:16px"/>';
             html+='<p style="margin-top:18px;font-size:12px;color:#8e8e93">Full Weekly Flash PDF attached.</p>';
