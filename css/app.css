@@ -3024,9 +3024,24 @@ button.fa-stat.on{box-shadow:inset 0 0 0 2px #b45309}
 .fa-tbl th{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#64748b}
 .fa-acts{white-space:nowrap}
 .fa-note-cell{font-size:11px;line-height:1.35;color:#334155;max-width:240px;white-space:normal}
-.fa-yes,.fa-no{width:32px;height:32px;border-radius:8px;border:0;font-size:18px;cursor:pointer;margin-right:6px}
+.fa-yes,.fa-no,.fa-ask{width:32px;height:32px;border-radius:8px;border:0;font-size:18px;cursor:pointer;margin-right:6px}
 .fa-yes{background:#dcfce7;color:#166534}
 .fa-no{background:#fee2e2;color:#b91c1c}
+.fa-ask{background:#fef3c7;color:#92400e;font-weight:800}
+.fa-ask-back{position:fixed;inset:0;z-index:80;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:24px}
+.fa-ask-card{width:min(520px,100%);background:#fff;border-radius:16px;box-shadow:0 24px 60px rgba(15,23,42,.28);padding:22px 22px 18px;color:#1c1c1e}
+.fa-ask-kicker{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#92400e;font-weight:800}
+.fa-ask-card h3{margin:6px 0 4px;font-size:20px}
+.fa-ask-show{font-size:13px;color:#475569;margin:0 0 14px}
+.fa-ask-card textarea{width:100%;min-height:140px;border:1px solid #e5e7eb;border-radius:12px;padding:12px 14px;font:15px/1.45 Segoe UI,Arial,sans-serif;resize:vertical;box-sizing:border-box}
+.fa-ask-card textarea:focus{outline:2px solid #f59e0b;border-color:#f59e0b}
+.fa-ask-to{margin:10px 0 0;font-size:12px;color:#64748b}
+.fa-ask-err{color:#b91c1c;font-size:12px;min-height:18px;margin:6px 0 0}
+.fa-ask-row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.fa-ask-cancel,.fa-ask-card .fa-ask-send{border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer}
+.fa-ask-cancel{background:#f1f5f9;color:#334155}
+.fa-ask-card .fa-ask-send{background:#0b2e40;color:#fff}
+.fa-ask-card .fa-ask-send:disabled{opacity:.45;cursor:default}
 .fa-tbl tr.fa-yes td{background:#d9f5e3}
 .fa-tbl tr.fa-no td{background:#fde8e8}
 .fa-yes.on,.fa-no.on{outline:2px solid currentColor}

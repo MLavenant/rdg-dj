@@ -784,7 +784,8 @@ function faPendingHtml(venue, year, scope, title){
       +'<td><span class="fa-chip '+(greg?'fa-fs-wait':'fa-fs-none')+'">'+_escHtml(faWhyGreg(r))+'</span></td>';
     if(can){
       h+='<td class="fa-acts"><button type="button" class="fa-yes" data-uid="'+uid+'" data-status="Finance Approved" title="Finance Approved">&#10003;</button>'
-        +'<button type="button" class="fa-no" data-uid="'+uid+'" data-status="Finance declined" title="Finance declined">&#10007;</button></td>';
+        +'<button type="button" class="fa-no" data-uid="'+uid+'" data-status="Finance declined" title="Finance declined">&#10007;</button>'
+        +'<button type="button" class="fa-ask" data-fa="ask" data-uid="'+uid+'" title="Question this booking">?</button></td>';
     }else{
       h+='<td class="fa-hold">'+(greg?'Super Owner':'Owner')+'</td>';
     }
@@ -944,8 +945,88 @@ function renderFinanceApproval(){
       return;
     }
     if(t.hasAttribute('data-month')){ faSetMonth(t.getAttribute('data-month')); return; }
+    if(t.getAttribute('data-fa')==='ask'){ faOpenQuestion(t.getAttribute('data-uid')); return; }
     if(t.getAttribute('data-status')) faDecide(t.getAttribute('data-uid'), t.getAttribute('data-status'));
   };
+}
+function faArtisticEmails(){
+  var people=(typeof signInPeople==='function')?signInPeople():[];
+  var out=[], seen={};
+  people.forEach(function(p){
+    if(!p||!p.email) return;
+    var role=(typeof signInRole==='function')?signInRole(p.email):'';
+    if(role!=='operator') return;
+    var email=String(p.email).toLowerCase();
+    if(seen[email]) return;
+    seen[email]=1;
+    out.push(email);
+  });
+  return out;
+}
+function faAskNames(emails){
+  return (emails||[]).map(function(email){
+    return (typeof signInName==='function' && signInName(email))||email.split('@')[0];
+  });
+}
+function faOpenQuestion(uid){
+  var show=faFindShow(uid);
+  if(!show||!financeCanApprove()) return;
+  var old=document.getElementById('faAsk');
+  if(old) old.remove();
+  var emails=faArtisticEmails();
+  var names=faAskNames(emails);
+  var venue=show.v||show.venue||'';
+  var when=(typeof faDayLong==='function')?faDayLong(show.d):(show.d||'');
+  var dj=String(show.dj||'').trim()||'TBD';
+  var fee=faFee(show);
+  var back=document.createElement('div');
+  back.id='faAsk';
+  back.className='fa-ask-back';
+  back.innerHTML='<div class="fa-ask-card" role="dialog" aria-labelledby="faAskTitle">'
+    +'<div class="fa-ask-kicker">Finance Approval</div>'
+    +'<h3 id="faAskTitle">Question this booking</h3>'
+    +'<div class="fa-ask-show"><b>'+_escHtml(dj)+'</b> · '+_escHtml(when)+(venue?' · '+_escHtml(venue):'')+(fee>0?' · fee '+$k(fee):'')+'</div>'
+    +'<textarea id="faAskText" placeholder="What should Artistic look at?" maxlength="700"></textarea>'
+    +'<div class="fa-ask-to">This goes to the Artistic Department inbox'+(names.length?': '+_escHtml(names.join(', '))+'.':'.')+'</div>'
+    +'<div class="fa-ask-err" id="faAskErr"></div>'
+    +'<div class="fa-ask-row"><button type="button" class="fa-ask-cancel">Cancel</button>'
+    +'<button type="button" class="fa-ask-send" disabled>Send question</button></div>'
+    +'</div>';
+  document.body.appendChild(back);
+  var text=back.querySelector('#faAskText');
+  var send=back.querySelector('.fa-ask-send');
+  var err=back.querySelector('#faAskErr');
+  function close(){ if(back.parentNode) back.remove(); }
+  back.addEventListener('click', function(ev){ if(ev.target===back) close(); });
+  back.querySelector('.fa-ask-cancel').onclick=close;
+  text.addEventListener('input', function(){ send.disabled=!String(text.value||'').trim(); err.textContent=''; });
+  text.addEventListener('keydown', function(ev){ if(ev.key==='Escape') close(); });
+  send.onclick=function(){
+    var msg=String(text.value||'').trim();
+    if(!msg){ err.textContent='Write the question first.'; return; }
+    if(!emails.length){ err.textContent='No one in Artistic is set up to receive this.'; return; }
+    if(!window._fbDb){ err.textContent='Inbox is not connected yet. Try again in a moment.'; return; }
+    var me=(typeof inboxMyEmail==='function')?inboxMyEmail():financeSignedInEmail();
+    var who=(typeof inboxAuthorName==='function')?inboxAuthorName():(me||'Someone');
+    var sent=0;
+    emails.forEach(function(email){
+      if(email===String(me||'').toLowerCase()) return;
+      var rec={
+        fromName:who, fromEmail:me||'', at:new Date().toISOString(),
+        kind:'Finance question', view:'calendar',
+        venue:venue, date:show.d||'', dj:dj, text:msg.slice(0,700), read:false
+      };
+      window._fbDb.ref('rdg/inbox/'+((typeof inboxKeyFor==='function')?inboxKeyFor(email):email.replace(/[^a-z0-9]/g,'_'))).push(rec);
+      sent++;
+    });
+    if(!sent){ err.textContent='No one in Artistic is set up to receive this.'; return; }
+    back.querySelector('.fa-ask-card').innerHTML='<div class="fa-ask-kicker">Sent</div><h3>Question sent</h3>'
+      +'<div class="fa-ask-show">'+_escHtml(who)+' asked Artistic about <b>'+_escHtml(dj)+'</b>. It is in the inbox for '
+      +_escHtml(names.join(', '))+'. </div>'
+      +'<div class="fa-ask-row"><button type="button" class="fa-ask-send">Done</button></div>';
+    back.querySelector('.fa-ask-send').onclick=close;
+  };
+  setTimeout(function(){ try{ text.focus(); }catch(e){} }, 30);
 }
 function initFinanceStatus(){
   if(window._financeStatusOn || !window._fbDb) return;

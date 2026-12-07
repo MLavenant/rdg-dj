@@ -180,7 +180,9 @@ function inboxItemHtml(m){
     +'<div class="ib-main">'
       +(m.alert
         ?'<div class="ib-line"><b>'+_escHtml(m.field||'Change')+' changed</b> by <b>'+_escHtml(m.fromName||'Someone')+'</b>'
-        :'<div class="ib-line"><b>'+_escHtml(m.fromName||'Someone')+'</b> tagged you under <b>'+_escHtml(m.kind||'a note')+'</b>')
+        :(String(m.kind||'')==='Finance question'
+          ?'<div class="ib-line"><b>'+_escHtml(m.fromName||'Someone')+'</b> questioned a booking'
+          :'<div class="ib-line"><b>'+_escHtml(m.fromName||'Someone')+'</b> tagged you under <b>'+_escHtml(m.kind||'a note')+'</b>'))
       +(where?' <span class="ib-where">'+where+'</span>':'')+'</div>'
       +(m.alert?'':'<div class="ib-says">and says:</div>')
       +'<div class="ib-quote">'+inboxTextHtml(m.text||'')+'</div>'
@@ -193,10 +195,11 @@ function inboxItemHtml(m){
   +'</div>';
 }
 /* Where you were tagged. Messages are grouped by this so the Inbox reads by topic, not as one long list. */
-var INBOX_CAT_ORDER=['Changes to approved shows','Guest DJ notes','VIP comments','Resident DJ tracker','Accounting notes'];
+var INBOX_CAT_ORDER=['Finance questions','Changes to approved shows','Guest DJ notes','VIP comments','Resident DJ tracker','Accounting notes'];
 var _inboxCat='all';
 var _inboxFold={};
 function inboxCategory(m){
+  if(m && String(m.kind||'')==='Finance question') return 'Finance questions';
   if(m && m.alert) return 'Changes to approved shows';
   var k=String((m&&m.kind)||'').trim();
   if(/^Resident DJ/i.test(k)) return 'Resident DJ tracker';
