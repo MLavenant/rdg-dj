@@ -2739,6 +2739,20 @@ function _flashDjPretty(s){
 function _flashPoss(name){
   return /s$/i.test(name)?(name+"'"):(name+"'s");
 }
+function _flashJoin(parts){
+  var a=(parts||[]).filter(Boolean);
+  if(a.length<=2) return a.join(' and ');
+  return a.slice(0,-1).join(', ')+', and '+a[a.length-1];
+}
+function _flashDaySpan(dates){
+  var uniq=[];
+  (dates||[]).slice().sort().forEach(function(dt){
+    var n=_flashDayName(dt);
+    if(n && uniq.indexOf(n)<0) uniq.push(n);
+  });
+  if(uniq.length<=2) return uniq.join(' and ');
+  return uniq[0]+' to '+uniq[uniq.length-1];
+}
 function _flashDayName(date){
   var d=new Date(String(date||'')+'T12:00:00Z');
   if(isNaN(d.getTime())) return '';
@@ -2794,9 +2808,9 @@ function _flashVenueRecap(d){
   if(measured.length && measured.length<=4){
     var bits=beat.map(function(s){
       var a=_flashRoiX(_flashShowRoi(s)), t=_flashRoiX(_flashShowRoiTarget(s));
-      return (a&&t)?(_flashDjPretty(s.dj)+' '+a+'x vs '+t+'x'):'';
+      return (a&&t&&a!==t)?(_flashDjPretty(s.dj)+' '+a+'x vs '+t+'x'):'';
     }).filter(Boolean);
-    if(bits.length && bits.length===beat.length) open+=' ('+bits.join(', ')+')';
+    if(bits.length) open+=' ('+bits.join(', ')+')';
   }
   var close=miss.filter(function(s){
     var gap=(+s.bsMin||0)-(+s.bsActual||0);
@@ -2890,9 +2904,11 @@ function _flashVenueRecap(d){
     }
     sentences.push(yBit+'.');
     if(yN>0 && measured.length){
-      sentences.push('The ROI beat rate is '+Math.round(beat.length/measured.length*100)+'% vs '+Math.round(yBeat/yN*100)+'%.');
+      var nowPct=Math.round(beat.length/measured.length*100);
+      var thenPct=Math.round(yBeat/yN*100);
+      sentences.push(nowPct===thenPct?('The ROI beat rate is unchanged at '+nowPct+'%.'):('The ROI beat rate is '+nowPct+'% vs '+thenPct+'%.'));
     }
-    if(nightCmp.length) sentences.push(nightCmp.slice(0,4).join(', and ')+'.');
+    if(nightCmp.length) sentences.push(_flashJoin(nightCmp.slice(0,4))+'.');
   }
 
   /* Pricing vs volume, from the tiers that count toward VIP. */
@@ -2911,25 +2927,45 @@ function _flashVenueRecap(d){
     var x=tier[t];
     if(!(x.sold>0) || !(x.min>0)) return;
     var avg=x.sales/x.sold;
-    var bit=_flashTierTitle(t)+' '+_flashMoney(avg)+' vs '+_flashMoney(x.min);
-    if(avg+1<x.min) soft.push({t:t, bit:bit, all:x.softN===x.nights}); else healthy.push(bit);
+    var bit=_flashTierTitle(t)+' '+_flashMoney(avg)+' vs a '+_flashMoney(x.min)+' minimum';
+    /* A few hundred dollars under a five-figure minimum is not the gap. */
+    if(avg<x.min*0.85) soft.push({t:t, bit:bit, all:x.softN===x.nights}); else healthy.push(bit);
   });
   var thin=shows.filter(function(s){ return +s.tablesBudget>=8 && (+s.tablesActual||0)/(+s.tablesBudget)<0.4; });
-  if(soft.length===1 && healthy.length && thin.length===0){
-    sentences.push('The only gap is pricing: the '+_flashTierTitle(soft[0].t)+' tier averaged '+soft[0].bit.replace(_flashTierTitle(soft[0].t)+' ','')+(soft[0].all?' on all '+shows.length+' nights':'')+'.');
-  } else if(soft.length && !healthy.length && thin.length){
+  var gapNights=thin.slice();
+  ((d&&d.shows)||[]).forEach(function(s){
+    if(!s||!s.date||+s.tablesBudget<8||+s.tablesActual>0||+s.bsActual>0) return;
+    if(gapNights.some(function(g){ return g.date===s.date; })) return;
+    gapNights.push(s);
+  });
+  gapNights.sort(function(a,b){ return String(a.date).localeCompare(String(b.date)); });
+  var goodNights=shows.filter(function(s){ return +s.tablesBudget>0 && !gapNights.some(function(g){ return g.date===s.date; }); });
+  var allDark=gapNights.length && gapNights.every(function(s){ return !(+s.tablesActual>0); });
+  function nightCount(n){ return n===3?'three':String(n); }
+  if(soft.length===1 && healthy.length && !gapNights.length){
+    sentences.push('The only gap is pricing: the '+_flashTierTitle(soft[0].t)+' tier averaged '+soft[0].bit.replace(_flashTierTitle(soft[0].t)+' ','')+(soft[0].all?(' on all '+nightCount(shows.length)+' nights'):'')+'.');
+  } else if(soft.length>1 && healthy.length && !gapNights.length){
+    var priceBits=soft.map(function(s){ return 'the '+_flashTierTitle(s.t)+' tier averaged '+s.bit.replace(_flashTierTitle(s.t)+' ',''); });
+    var allNights=soft.every(function(s){ return s.all; });
+    var tail=allNights?(', '+(soft.length===2?'both':'each')+' on all '+nightCount(shows.length)+' nights'):'';
+    sentences.push('The gap is pricing: '+_flashJoin(priceBits)+tail+'.');
+  } else if(soft.length && !healthy.length && gapNights.length){
     sentences.push('This is both volume and pricing: average spend per table was below minimum in every tier ('+soft.map(function(s){ return s.bit; }).slice(0,4).join(', ')+').');
   } else if(soft.length && !healthy.length){
     sentences.push('This is mainly pricing: average spend per table was below minimum in every tier ('+soft.map(function(s){ return s.bit; }).slice(0,4).join(', ')+').');
-  } else if(!soft.length && healthy.length && thin.length){
-    var thinTbl=thin.reduce(function(s,sh){ return s+(+sh.tablesActual||0); },0);
-    var thinB=thin.reduce(function(s,sh){ return s+(+sh.tablesBudget||0); },0);
-    var thinDays=thin.map(function(s){ return _flashDayName(s.date); }).filter(Boolean);
-    var dayTxt=thinDays.length===1?thinDays[0]:(thinDays.length===2?thinDays[0]+' and '+thinDays[1]:thinDays.slice(0,-1).join(', ')+' and '+thinDays[thinDays.length-1]);
-    sentences.push('The '+(thin.length===1?'only volume gap was ':'gap is ')+dayTxt+' ('+thinTbl+' of '+thinB+' tables).');
+  } else if(!soft.length && healthy.length && allDark && goodNights.length){
+    var goodA=goodNights.reduce(function(s,sh){ return s+(+sh.tablesActual||0); },0);
+    var goodB=goodNights.reduce(function(s,sh){ return s+(+sh.tablesBudget||0); },0);
+    var gapA=gapNights.reduce(function(s,sh){ return s+(+sh.tablesActual||0); },0);
+    var gapB=gapNights.reduce(function(s,sh){ return s+(+sh.tablesBudget||0); },0);
+    sentences.push(_flashDaySpan(goodNights.map(function(s){ return s.date; }))+' sold '+goodA+' of '+goodB+' tables, with spend above minimum in every tier, and the gap is '+_flashDaySpan(gapNights.map(function(s){ return s.date; }))+' ('+gapA+' of '+gapB+' tables).');
+  } else if(!soft.length && healthy.length && gapNights.length){
+    var thinTbl=gapNights.reduce(function(s,sh){ return s+(+sh.tablesActual||0); },0);
+    var thinB=gapNights.reduce(function(s,sh){ return s+(+sh.tablesBudget||0); },0);
+    sentences.push('The '+(gapNights.length===1?'only volume gap was ':'gap is ')+_flashDaySpan(gapNights.map(function(s){ return s.date; }))+' ('+thinTbl+' of '+thinB+' tables).');
   } else if(!soft.length && healthy.length && tblB>0 && tblA/tblB>=0.7){
     sentences.push('Average spend per table was above minimum in every tier ('+healthy.slice(0,4).join(', ')+').');
-  } else if(soft.length===1 && thin.length){
+  } else if(soft.length===1 && gapNights.length){
     sentences.push('This is mainly volume, with one pricing gap in '+_flashTierTitle(soft[0].t)+'.');
   }
 
