@@ -4104,30 +4104,10 @@ function _buildForecastFlashEmailPack(opts){
         });
       });
     });
-    if(!pm) chain=chain.then(function(){
-      document.body.classList.remove('printing-forecast');
-      var page=document.querySelector('#view-forecast .fcast-basel-snap .bsl-print-page');
-      if(!page) return;
-      var width=Math.max(1400, Math.ceil(page.scrollWidth||page.getBoundingClientRect().width||0));
-      return _captureDomToCanvas(page, width, {scale:1.35}).then(function(c1){
-        var snapJpeg=c1.toDataURL('image/jpeg',0.8);
-        var pdfName='RDG-Basel-Tracker-W'+weekNum+'.pdf';
-        return _pdfFromCanvases([c1], pdfName, true, 0.82).then(function(pdfBlob){
-          return _blobToBase64(pdfBlob).then(function(pdfB64){
-            results.push({
-              venue:'BASEL Tracker', short:'Basel', pdfName:pdfName, pdfB64:pdfB64,
-              snapB64:snapJpeg.split(',')[1]||'', cid:'snapbasel@rdg'
-            });
-          });
-        });
-      });
-    });
     return chain.then(function(){
       document.body.classList.remove('printing-forecast');
       var html='<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1c1c1e;line-height:1.5">';
       html+='<p>Hi team,</p>';
-      /* Past performance (Actual BS + performances by location) is for the morning flash only; the afternoon flash is the Basel tracker. */
-      if(!pm) try{ html+=_baselActualBsTableHtml(); }catch(eAb){ console.warn('Basel actual BS table failed', eAb); }
       if(pm){
         html+='<p>Please find below our BASEL Tracker update as of <b>'+todayLabel+'</b>, by location and by day.</p>';
         html+='<p>We will be sending a second flash to compare the morning flash sales as well as yesterday, to track traction.</p>';
@@ -4135,14 +4115,14 @@ function _buildForecastFlashEmailPack(opts){
           html+='<img src="cid:'+r.cid+'" alt="BASEL Tracker afternoon update" style="max-width:100%;border:1px solid #e5e5ea;border-radius:8px;display:block"/>';
         });
         html+=_baselAfternoonBullets();
-        html+='<p style="margin-top:18px;font-size:12px;color:#8e8e93">PDF attached. The full morning forecast (Actual vs Target, Details, Pick up pace and BASEL Tracker) goes out at 9 AM.</p>';
+        html+='<p style="margin-top:18px;font-size:12px;color:#8e8e93">PDF attached. The morning forecast (Actual vs Target, Details, Pick up pace) goes out at 9 AM.</p>';
       } else {
         html+='<p>Please find below our booking performance as of <b>'+todayLabel+'</b>.</p>';
         results.forEach(function(r){
           html+='<div style="margin:18px 0 8px;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#48484a">'+r.venue+'</div>';
           html+='<img src="cid:'+r.cid+'" alt="'+r.venue+' booking performance" style="max-width:100%;border:1px solid #e5e5ea;border-radius:8px;display:block"/>';
         });
-        html+='<p style="margin-top:18px;font-size:12px;color:#8e8e93">PDFs attached for each location (page 1 = Actual vs Target + Details, each with vs yesterday; page 2 = Pick up pace). The BASEL Tracker (with vs yesterday) is one screenshot after all locations.</p>';
+        html+='<p style="margin-top:18px;font-size:12px;color:#8e8e93">PDFs attached for each location (page 1 = Actual vs Target + Details, each with vs yesterday; page 2 = Pick up pace).</p>';
       }
       html+='</div>';
       restore();
@@ -4226,8 +4206,7 @@ function prepareVipFlashEmail(){
             var by={};
             (venues||[]).forEach(function(v){ if(v&&v.venue) by[v.venue]=v; });
             var html='<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1c1c1e;line-height:1.55">';
-            html+='<img src="cid:vipweek@rdg" alt="Last week performance" style="max-width:100%;border:1px solid #e5e5ea;border-radius:8px;display:block"/>';
-            html+='<h2 style="margin:18px 0 8px;font-size:18px;letter-spacing:.04em">PERFORMANCE SUMMARY</h2>';
+            html+='<h2 style="margin:0 0 8px;font-size:18px;letter-spacing:.04em">PERFORMANCE SUMMARY</h2>';
             html+='<p>Hello all,</p>';
             html+='<p>Please find the recap of our DJ ROI for last week at Casa Neos BC / Lounge &amp; Mila Lounge. Please note the ROI was adjusted last week.</p>';
             html+='<p><b>ROI :</b> '+thisRoi.beats+'/'+thisRoi.total
@@ -4239,6 +4218,7 @@ function prepareVipFlashEmail(){
               html+='<div style="margin:16px 0 4px;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#48484a">'+name+'</div>';
               if(sentence) html+='<p style="margin:0 0 8px">'+_escHtml(sentence)+'</p>';
             });
+            html+='<img src="cid:vipweek@rdg" alt="Last week performance" style="max-width:100%;border:1px solid #e5e5ea;border-radius:8px;display:block;margin-top:16px"/>';
             html+='<p style="margin-top:18px;font-size:12px;color:#8e8e93">Full Weekly Flash PDF attached.</p>';
             html+='</div>';
             var eml=_buildForecastFlashEml({
@@ -6328,10 +6308,6 @@ function renderForecast(venueIdx, view){
   }
 
   document.getElementById('fcastBody').innerHTML = h;
-  var baselSnap = document.createElement('div');
-  baselSnap.className = 'fcast-basel-snap';
-  document.getElementById('fcastBody').appendChild(baselSnap);
-  renderBaselTracker(baselSnap, true, 'yday');
   var fvNote='FourVenues Actual = live Firebase (today\u22127 through today+30 days; $0 until a booking posts)';
   var live=window._forecastLive;
   if(live&&live.updatedAt){

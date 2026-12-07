@@ -345,7 +345,7 @@ function ndDetailHtml(row){
     var diff=(o.toast!=null&&o.fv!=null&&o.fv>0)?(o.toast-o.fv):null;
     h+='<tr><td><b>'+ndEsc(o.t)+'</b></td><td>'+ndEsc(o.tier)+'</td><td>'+ndMoney(minv)+'</td>'
       +'<td>'+(o.fv!=null?(o.fv>0?ndMoney(o.fv):'comp'):'-')+(o.fv>0&&minv&&o.fv<minv?' <span class="nd-bad">below min</span>':'')+'</td>'
-      +'<td>'+(o.created?ndStamp(o.created):'-')+'</td>'
+      +'<td>'+(o.created?ndStamp(o.created):(o.toast>0?'Sold · Toast':'-'))+'</td>'
       +'<td>'+(o.toast!=null?ndMoney(o.toast):'-')+'</td>'
       +'<td class="'+(diff==null?'':(diff>=0?'nd-up':'nd-dn'))+'">'+(diff==null?'-':((diff>=0?'+':'-')+ndMoney(Math.abs(diff))))+'</td></tr>';
   });

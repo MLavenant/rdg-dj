@@ -787,7 +787,15 @@ function _vipCollectFlashVenues(weekOffset){
       (v.shows||[]).forEach(function(sh){
         if(typeof roiFloorPlanDropFor!=='function' || !roiFloorPlanDropFor(v.venue, sh.date)) return;
         var bt=_baselTrackerTables(v.venue, sh.date);
-        if(bt!=null && bt>0) sh.tablesActual=bt;
+        var sold=bt;
+        /* A finished night: Toast tables with sales count as sold, even with no FourVenues booking
+           (Hugel, Sun Dec 6: D1 $324 and D2 $1,394). */
+        var biz=(typeof _liveBizDate==='function')?_liveBizDate():'';
+        if(biz && sh.date<biz && typeof _vipToastVipRow==='function'){
+          var tr=_vipToastVipRow(v.venue, sh.date);
+          if(tr && +tr.bookedTables>0) sold=Math.max(+sold||0, +tr.bookedTables);
+        }
+        if(sold!=null && sold>0) sh.tablesActual=sold;
       });
     });
   }
