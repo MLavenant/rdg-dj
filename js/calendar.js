@@ -2557,6 +2557,15 @@ function _flashPick(seed, variants){
   for(i=0;i<s.length;i++) h=((h<<5)-h)+s.charCodeAt(i)|0;
   return list[Math.abs(h)%list.length];
 }
+function _flashFill(tpl, map){
+  return String(tpl||'').replace(/\{([a-zA-Z0-9_]+)\}/g, function(_, k){
+    return (map && map[k]!=null)?String(map[k]):'';
+  });
+}
+/* Same week and venue always pick the same wording. A new week, or the next venue, picks another. */
+function _flashSay(seed, templates, map){
+  return _flashFill(_flashPick(seed, templates), map||{});
+}
 function _flashOrdinal(n){
   var words=['','first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth','eleventh','twelfth'];
   if(n>0 && n<words.length) return words[n];
@@ -2803,15 +2812,16 @@ function _flashVenueRecap(d){
   var tblB=shows.reduce(function(s,sh){ return s+(+sh.tablesBudget||0); },0);
   var weekMon=_flashWeekMon(shows);
   var excl=(typeof _vipExcludedTiers==='function')?_vipExcludedTiers(name):['Cabana','Deck','Other'];
-
-  var open=name+': Last week '+beat.length+' of '+measured.length+' show'+(measured.length===1?'':'s')+' beat '+(measured.length===1?'its':'their')+' ROI target';
+  var seed=(d.weekKey||weekMon||'')+'|'+name;
+  var roiParen='';
   if(measured.length && measured.length<=4){
     var bits=beat.map(function(s){
       var a=_flashRoiX(_flashShowRoi(s)), t=_flashRoiX(_flashShowRoiTarget(s));
       return (a&&t&&a!==t)?(_flashDjPretty(s.dj)+' '+a+'x vs '+t+'x'):'';
     }).filter(Boolean);
-    if(bits.length) open+=' ('+bits.join(', ')+')';
+    if(bits.length) roiParen=' ('+bits.join(', ')+')';
   }
+  var closeBit='';
   var close=miss.filter(function(s){
     var gap=(+s.bsMin||0)-(+s.bsActual||0);
     var ra=_flashShowRoi(s), rt=_flashShowRoiTarget(s);
@@ -2821,11 +2831,28 @@ function _flashVenueRecap(d){
     var c=close[0];
     var gap=(+c.bsMin||0)-(+c.bsActual||0);
     var ra=_flashRoiX(_flashShowRoi(c)), rt=_flashRoiX(_flashShowRoiTarget(c));
-    open+=', and '+_flashDjPretty(c.dj)+' missed by only '+_flashMoney(gap)+(ra&&rt?' ('+ra+'x vs '+rt+'x)':'');
+    closeBit=_flashSay(seed+'|close', [
+      ', and {dj} missed by only {gap}{roi}',
+      ', with {dj} missing by only {gap}{roi}',
+      ', and the close miss was {dj}, by {gap}{roi}'
+    ], {dj:_flashDjPretty(c.dj), gap:_flashMoney(gap), roi:(ra&&rt?' ('+ra+'x vs '+rt+'x)':'')});
   }
-  open+=', with BS of '+_flashMoney(bs)+' vs a '+_flashMoney(min)+' minimum ('+_flashMoney(bs-min, true)+')';
-  if(tblB>0) open+=' and '+tblA+' of '+tblB+' tables sold';
-  open+='.';
+  var tableBit=tblB>0?_flashSay(seed+'|tables', [
+    ' and {a} of {b} tables sold',
+    ', and {a} of {b} tables were sold',
+    ', with {a} of {b} tables sold'
+  ], {a:String(tblA), b:String(tblB)}):'';
+  var open=_flashSay(seed+'|open', [
+    '{name}: Last week {beat} of {n} {show} beat {their} ROI target{roi}{close}, with BS of {bs} vs a {min} minimum ({delta}){tables}.',
+    '{name}: {beat} of {n} {show} cleared the ROI target last week{roi}{close}, with BS of {bs} against a {min} minimum ({delta}){tables}.',
+    '{name}: ROI was {beat} for {n} last week{roi}{close}. BS landed at {bs} versus a {min} minimum ({delta}){tables}.',
+    '{name}: The ROI target was beaten on {beat} of {n} {show} last week{roi}{close}. Bottle sales were {bs}, against a {min} minimum ({delta}){tables}.'
+  ], {
+    name:name, beat:String(beat.length), n:String(measured.length),
+    show:measured.length===1?'show':'shows', their:measured.length===1?'its':'their',
+    roi:roiParen, close:closeBit, bs:_flashMoney(bs), min:_flashMoney(min),
+    delta:_flashMoney(bs-min, true), tables:tableBit
+  });
 
   var sentences=[open];
 
@@ -2845,17 +2872,33 @@ function _flashVenueRecap(d){
     var higher=weeks.filter(function(w){ return w.bs>bs+500; });
     function longDate(iso){ return new Date(iso+'T12:00:00Z').toLocaleDateString('en-US',{month:'long', day:'numeric', timeZone:'UTC'}); }
     if(!higher.length){
-      sentences.push('It is the best week in the calendar (previous high '+_flashMoney(weeks[0].bs)+').');
+      sentences.push(_flashSay(seed+'|bestwk', [
+        'It is the best week in the calendar (previous high {prev}).',
+        'This is the highest week on the calendar, above the previous high of {prev}.',
+        'No earlier week is higher. The previous high was {prev}.'
+      ], {prev:_flashMoney(weeks[0].bs)}));
     } else if(higher.length===1){
-      sentences.push('It is the second-best week in the calendar.');
+      sentences.push(_flashPick(seed+'|second', [
+        'It is the second-best week in the calendar.',
+        'Only one week on the calendar has come in higher.',
+        'This is the second-highest week on record.'
+      ]));
     } else {
       var since=higher.map(function(w){ return w.mon; }).sort().pop();
       var lastLower=null;
       weeks.forEach(function(w){ if(w.bs<=bs+500 && (!lastLower||w.mon>lastLower)) lastLower=w.mon; });
       if(lastLower && lastLower<=_flashShiftDay(weekMon,-28) && bs<weeks[0].bs*0.55){
-        sentences.push('It is the lowest BS week since the week of '+longDate(lastLower)+'.');
+        sentences.push(_flashSay(seed+'|lowwk', [
+          'It is the lowest BS week since the week of {date}.',
+          'Bottle sales have not been this low since the week of {date}.',
+          'This is the softest week since the week of {date}.'
+        ], {date:longDate(lastLower)}));
       } else if(since){
-        sentences.push('It is the best week since the week of '+longDate(since)+'.');
+        sentences.push(_flashSay(seed+'|sincewk', [
+          'It is the best week since the week of {date}.',
+          'The last higher week was the week of {date}.',
+          'Not since the week of {date} has the calendar been higher.'
+        ], {date:longDate(since)}));
       }
     }
   }
@@ -2864,9 +2907,25 @@ function _flashVenueRecap(d){
     return priorNights.every(function(n){ return n.bs<=(+s.bsActual||0)+1; });
   });
   if(recordNights.length>=2){
-    sentences.push(_flashDjPretty(recordNights[0].dj)+' ('+_flashMoney(recordNights[0].bsActual)+') and '+_flashDjPretty(recordNights[1].dj)+' ('+_flashMoney(recordNights[1].bsActual)+') are the two best nights on record.');
+    sentences.push(_flashSay(seed+'|twonights', [
+      '{a} ({bsA}) and {b} ({bsB}) are the two best nights on record.',
+      'The two best nights on record are {a} ({bsA}) and {b} ({bsB}).',
+      '{a} at {bsA} and {b} at {bsB} are the strongest two nights the calendar has.'
+    ], {
+      a:_flashDjPretty(recordNights[0].dj), bsA:_flashMoney(recordNights[0].bsActual),
+      b:_flashDjPretty(recordNights[1].dj), bsB:_flashMoney(recordNights[1].bsActual)
+    }));
   } else if(recordNights.length===1){
-    sentences.push(_flashPoss(_flashDjPretty(recordNights[0].dj))+' '+_flashMoney(recordNights[0].bsActual)+' is the best night on record'+( /Lounge/i.test(name)?' at the Lounge':'')+'.');
+    sentences.push(_flashSay(seed+'|onenight', [
+      '{poss} {bs} is the best night on record{where}.',
+      'The best night on record is {dj} at {bs}{where}.',
+      '{poss} {bs} is the highest night posted{where}.'
+    ], {
+      poss:_flashPoss(_flashDjPretty(recordNights[0].dj)),
+      dj:_flashDjPretty(recordNights[0].dj),
+      bs:_flashMoney(recordNights[0].bsActual),
+      where:/Lounge/i.test(name)?' at the Lounge':''
+    }));
   }
   var roiBest=shows.filter(function(s){
     var roi=_flashShowRoi(s);
@@ -2879,34 +2938,71 @@ function _flashVenueRecap(d){
       if(!(n.fee>0)) return;
       if(n.bs/n.fee>_flashShowRoi(roiBest)+0.05 && (!lastHigher||n.date>lastHigher)) lastHigher=n.date;
     });
-    var roiBit=_flashPoss(_flashDjPretty(roiBest.dj))+' '+_flashRoiX(_flashShowRoi(roiBest))+'x is the highest ROI';
-    sentences.push(lastHigher?(roiBit+' since '+new Date(lastHigher+'T12:00:00Z').toLocaleDateString('en-US',{month:'long', day:'numeric', timeZone:'UTC'})+'.'):(roiBit+' on record.'));
+    var roiSince=lastHigher?(' since '+new Date(lastHigher+'T12:00:00Z').toLocaleDateString('en-US',{month:'long', day:'numeric', timeZone:'UTC'})):' on record';
+    sentences.push(_flashSay(seed+'|roi', [
+      '{poss} {x}x is the highest ROI{since}.',
+      '{poss} {x}x is the best return{since}.',
+      'The highest ROI{since} is {poss} {x}x.'
+    ], {poss:_flashPoss(_flashDjPretty(roiBest.dj)), x:_flashRoiX(_flashShowRoi(roiBest)), since:roiSince}));
   }
 
   /* Same weekday last year (52 weeks earlier). */
   var yBs=0, yFee=0, yBeat=0, yN=0, yAny=false;
   var nightCmp=[];
+  var nightTpl=_flashPick(seed+'|night', [
+    "{poss} {day} was {pct} vs 2025 ({now} vs {then})",
+    "{day} with {dj} was {pct} versus 2025 ({now} vs {then})",
+    "{dj} on {day} finished {pct} against 2025 ({now} vs {then})"
+  ]);
   shows.forEach(function(s){
     var prev=_flashHistNight(name, _flashShiftDay(s.date, -364));
     if(!prev) return;
     yAny=true; yBs+=prev.bs; yFee+=prev.fee||0;
     if(prev.min!=null){ yN++; if(prev.bs>=prev.min) yBeat++; }
     var ch=_flashPctChg(+s.bsActual||0, prev.bs);
-    if(ch!=null && Math.abs(ch)>=15) nightCmp.push(_flashPoss(_flashDjPretty(s.dj))+' '+_flashDayName(s.date)+' was '+_flashChgTxt(ch)+' vs 2025 ('+_flashMoney(s.bsActual)+' vs '+_flashMoney(prev.bs)+')');
+    if(ch!=null && Math.abs(ch)>=15) nightCmp.push(_flashFill(nightTpl, {
+      poss:_flashPoss(_flashDjPretty(s.dj)), dj:_flashDjPretty(s.dj), day:_flashDayName(s.date),
+      pct:_flashChgTxt(ch), now:_flashMoney(s.bsActual), then:_flashMoney(prev.bs)
+    }));
   });
   if(!yAny){
-    sentences.push('There is no 2025 comparison, as the venue did not operate then.');
+    sentences.push(_flashPick(seed+'|noyoy', [
+      'There is no 2025 comparison, as the venue did not operate then.',
+      'There is no year-ago comparison, because the venue did not operate in 2025.',
+      '2025 is not available as a comparison. The venue was not open.'
+    ]));
   } else {
-    var yBit='BS is '+_flashChgTxt(_flashPctChg(bs, yBs))+' vs 2025 ('+_flashMoney(yBs)+')';
+    var ratioClause='';
     if(fee>0 && yFee>0 && bs>0 && yBs>0){
       var rNow=fee/bs*100, rThen=yFee/yBs*100;
-      yBit+=', while the DJ cost ratio '+(rNow<=rThen?'improved to ':'moved to ')+rNow.toFixed(1)+'% from '+rThen.toFixed(1)+'%';
+      var verb=rNow<=rThen
+        ? _flashPick(seed+'|rverb', ['improved to','came down to','tightened to'])
+        : _flashPick(seed+'|rverb', ['moved to','rose to','widened to']);
+      ratioClause=_flashSay(seed+'|ratio', [
+        ', while the DJ cost ratio {verb} {now}% from {then}%',
+        '. The DJ cost ratio {verb} {now}% from {then}%',
+        ', and the DJ cost ratio {verb} {now}%, from {then}% a year ago'
+      ], {verb:verb, now:rNow.toFixed(1), then:rThen.toFixed(1)});
     }
-    sentences.push(yBit+'.');
+    sentences.push(_flashSay(seed+'|yoy', [
+      'BS is {pct} vs 2025 ({then}){ratio}.',
+      'Against 2025, BS is {pct} ({then}){ratio}.',
+      'Year over year, bottle sales are {pct} ({then}){ratio}.'
+    ], {pct:_flashChgTxt(_flashPctChg(bs, yBs)), then:_flashMoney(yBs), ratio:ratioClause}));
     if(yN>0 && measured.length){
       var nowPct=Math.round(beat.length/measured.length*100);
       var thenPct=Math.round(yBeat/yN*100);
-      sentences.push(nowPct===thenPct?('The ROI beat rate is unchanged at '+nowPct+'%.'):('The ROI beat rate is '+nowPct+'% vs '+thenPct+'%.'));
+      sentences.push(nowPct===thenPct
+        ? _flashSay(seed+'|beatflat', [
+            'The ROI beat rate is unchanged at {pct}%.',
+            'The hit rate is the same as 2025, at {pct}%.',
+            'Wins against the ROI target are flat year over year, still {pct}%.'
+          ], {pct:String(nowPct)})
+        : _flashSay(seed+'|beat', [
+            'The ROI beat rate is {now}% vs {then}%.',
+            'Shows beat the ROI target {now}% of the time, against {then}% in 2025.',
+            'The share of shows over target is {now}%, compared with {then}% last year.'
+          ], {now:String(nowPct), then:String(thenPct)}));
     }
     if(nightCmp.length) sentences.push(_flashJoin(nightCmp.slice(0,4))+'.');
   }
@@ -2941,32 +3037,85 @@ function _flashVenueRecap(d){
   gapNights.sort(function(a,b){ return String(a.date).localeCompare(String(b.date)); });
   var goodNights=shows.filter(function(s){ return +s.tablesBudget>0 && !gapNights.some(function(g){ return g.date===s.date; }); });
   var allDark=gapNights.length && gapNights.every(function(s){ return !(+s.tablesActual>0); });
-  function nightCount(n){ return n===3?'three':String(n); }
+  function nightsPhrase(n){
+    if(n===1) return 'on that night';
+    if(n===2) return 'on both nights';
+    if(n===3) return 'on all three nights';
+    return 'on all '+n+' nights';
+  }
   if(soft.length===1 && healthy.length && !gapNights.length){
-    sentences.push('The only gap is pricing: the '+_flashTierTitle(soft[0].t)+' tier averaged '+soft[0].bit.replace(_flashTierTitle(soft[0].t)+' ','')+(soft[0].all?(' on all '+nightCount(shows.length)+' nights'):'')+'.');
+    var oneRest=soft[0].bit.replace(_flashTierTitle(soft[0].t)+' ','')+(soft[0].all?(' '+nightsPhrase(shows.length)):'');
+    sentences.push(_flashSay(seed+'|price1', [
+      'The only gap is pricing: the {tier} tier averaged {rest}.',
+      'Pricing is the only miss. The {tier} tier averaged {rest}.',
+      'The room sold. The miss is price: the {tier} tier averaged {rest}.'
+    ], {tier:_flashTierTitle(soft[0].t), rest:oneRest}));
   } else if(soft.length>1 && healthy.length && !gapNights.length){
     var priceBits=soft.map(function(s){ return 'the '+_flashTierTitle(s.t)+' tier averaged '+s.bit.replace(_flashTierTitle(s.t)+' ',''); });
     var allNights=soft.every(function(s){ return s.all; });
-    var tail=allNights?(', '+(soft.length===2?'both':'each')+' on all '+nightCount(shows.length)+' nights'):'';
-    sentences.push('The gap is pricing: '+_flashJoin(priceBits)+tail+'.');
+    var tail='';
+    if(allNights){
+      tail=(shows.length===2)?(', '+nightsPhrase(shows.length)):(', '+(soft.length===2?'both':'each')+' '+nightsPhrase(shows.length));
+    }
+    sentences.push(_flashSay(seed+'|pricen', [
+      'The gap is pricing: {bits}{tail}.',
+      'Price is the shortfall: {bits}{tail}.',
+      'The tables were not the issue. Pricing was: {bits}{tail}.'
+    ], {bits:_flashJoin(priceBits), tail:tail}));
   } else if(soft.length && !healthy.length && gapNights.length){
-    sentences.push('This is both volume and pricing: average spend per table was below minimum in every tier ('+soft.map(function(s){ return s.bit; }).slice(0,4).join(', ')+').');
+    var bothBits=soft.map(function(s){ return s.bit; }).slice(0,4).join(', ');
+    sentences.push(_flashSay(seed+'|both', [
+      'This is both volume and pricing: average spend per table was below minimum in every tier ({bits}).',
+      'It missed on tables and on spend. Every tier finished under its minimum ({bits}).',
+      'Volume and price both came up short. Every tier was below minimum ({bits}).'
+    ], {bits:bothBits}));
   } else if(soft.length && !healthy.length){
-    sentences.push('This is mainly pricing: average spend per table was below minimum in every tier ('+soft.map(function(s){ return s.bit; }).slice(0,4).join(', ')+').');
+    var priceOnly=soft.map(function(s){ return s.bit; }).slice(0,4).join(', ');
+    sentences.push(_flashSay(seed+'|priceall', [
+      'This is mainly pricing: average spend per table was below minimum in every tier ({bits}).',
+      'The shortfall is price. Every tier finished under its minimum ({bits}).',
+      'Spend, more than tables, is the miss. Every tier was below minimum ({bits}).'
+    ], {bits:priceOnly}));
   } else if(!soft.length && healthy.length && allDark && goodNights.length){
     var goodA=goodNights.reduce(function(s,sh){ return s+(+sh.tablesActual||0); },0);
     var goodB=goodNights.reduce(function(s,sh){ return s+(+sh.tablesBudget||0); },0);
     var gapA=gapNights.reduce(function(s,sh){ return s+(+sh.tablesActual||0); },0);
     var gapB=gapNights.reduce(function(s,sh){ return s+(+sh.tablesBudget||0); },0);
-    sentences.push(_flashDaySpan(goodNights.map(function(s){ return s.date; }))+' sold '+goodA+' of '+goodB+' tables, with spend above minimum in every tier, and the gap is '+_flashDaySpan(gapNights.map(function(s){ return s.date; }))+' ('+gapA+' of '+gapB+' tables).');
+    sentences.push(_flashSay(seed+'|dark', [
+      '{good} sold {ga} of {gb} tables, with spend above minimum in every tier, and the gap is {gap} ({da} of {db} tables).',
+      '{good} carried the week, {ga} of {gb} tables, and every tier spent above minimum. The hole is {gap}, at {da} of {db} tables.',
+      'From {good}, {ga} of {gb} tables sold and every tier cleared its minimum. {gap} is the gap ({da} of {db} tables).'
+    ], {
+      good:_flashDaySpan(goodNights.map(function(s){ return s.date; })),
+      gap:_flashDaySpan(gapNights.map(function(s){ return s.date; })),
+      ga:String(goodA), gb:String(goodB), da:String(gapA), db:String(gapB)
+    }));
   } else if(!soft.length && healthy.length && gapNights.length){
     var thinTbl=gapNights.reduce(function(s,sh){ return s+(+sh.tablesActual||0); },0);
     var thinB=gapNights.reduce(function(s,sh){ return s+(+sh.tablesBudget||0); },0);
-    sentences.push('The '+(gapNights.length===1?'only volume gap was ':'gap is ')+_flashDaySpan(gapNights.map(function(s){ return s.date; }))+' ('+thinTbl+' of '+thinB+' tables).');
+    sentences.push(_flashSay(seed+'|vol', [
+      'The {only}volume gap was {days} ({a} of {b} tables).',
+      '{days} {was} where the room was light ({a} of {b} tables).',
+      'Tables were the miss{onlyOn} ({a} of {b}).'
+    ], {
+      only:gapNights.length===1?'only ':'',
+      days:_flashDaySpan(gapNights.map(function(s){ return s.date; })),
+      was:gapNights.length===1?'is':'are',
+      onlyOn:gapNights.length===1?(', and only on '+_flashDaySpan(gapNights.map(function(s){ return s.date; }))):(' on '+_flashDaySpan(gapNights.map(function(s){ return s.date; }))),
+      a:String(thinTbl), b:String(thinB)
+    }));
   } else if(!soft.length && healthy.length && tblB>0 && tblA/tblB>=0.7){
-    sentences.push('Average spend per table was above minimum in every tier ('+healthy.slice(0,4).join(', ')+').');
+    sentences.push(_flashSay(seed+'|healthy', [
+      'Average spend per table was above minimum in every tier ({bits}).',
+      'Every tier spent above its minimum ({bits}).',
+      'Pricing held: every tier cleared its minimum ({bits}).'
+    ], {bits:healthy.slice(0,4).join(', ')}));
   } else if(soft.length===1 && gapNights.length){
-    sentences.push('This is mainly volume, with one pricing gap in '+_flashTierTitle(soft[0].t)+'.');
+    sentences.push(_flashSay(seed+'|volprice', [
+      'This is mainly volume, with one pricing gap in {tier}.',
+      'The miss is mostly tables, with {tier} the one tier under its minimum.',
+      'Volume is the gap, and {tier} is the only pricing miss.'
+    ], {tier:_flashTierTitle(soft[0].t)}));
   }
 
   var mtd=_flashMtdLine(name, shows.reduce(function(m,s){ return (!m||s.date>m)?s.date:m; }, ''));
@@ -3000,11 +3149,25 @@ function _flashMtdLine(venue, asOf){
   var prevTo=_flashShiftDay(prevP.from, Math.max(0, elapsed));
   if(prevTo>prevP.to) prevTo=prevP.to;
   var prev=roll(info.year-1, prevP.from, prevTo);
-  var line='MTD: ';
-  if(cur.n) line+=cur.beats+' of '+cur.n+' shows beat target ('+Math.round(cur.beats/cur.n*100)+'%'+(prev.n?(' vs '+Math.round(prev.beats/prev.n*100)+'% in 2025'):'')+'), and BS is '+_flashMoney(cur.bs);
-  else line+='BS is '+_flashMoney(cur.bs);
-  if(prev.any && prev.bs>0) line+=' ('+_flashChgTxt(_flashPctChg(cur.bs, prev.bs))+' vs 2025)';
-  return line+'.';
+  var mtdSeed=venue+'|'+asOf;
+  var core='';
+  if(cur.n){
+    var verb=_flashPick(mtdSeed+'|mtdv', cur.beats===1
+      ? ['beat target','cleared target','was over target']
+      : ['beat target','cleared target','were over target']);
+    var vs=prev.n?_flashSay(mtdSeed+'|mtdvs', [
+      ' vs {p}% in 2025',
+      ', against {p}% in 2025',
+      ' compared with {p}% last year'
+    ], {p:String(Math.round(prev.beats/prev.n*100))}):'';
+    core=cur.beats+' of '+cur.n+' shows '+verb+' ('+Math.round(cur.beats/cur.n*100)+'%'+vs+'), and BS is '+_flashMoney(cur.bs);
+  } else core='BS is '+_flashMoney(cur.bs);
+  if(prev.any && prev.bs>0) core+=' ('+_flashChgTxt(_flashPctChg(cur.bs, prev.bs))+' vs 2025)';
+  return _flashSay(mtdSeed+'|mtd', [
+    'MTD: {core}.',
+    'Month to date: {core}.',
+    'For the month so far, {core}.'
+  ], {core:core});
 }
 function _generateVenueFlashParagraph(d){
   return _flashVenueRecap(d);
