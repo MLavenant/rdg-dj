@@ -2865,7 +2865,7 @@ function _flashVenueRecap(d){
       if(!(n.fee>0)) return;
       if(n.bs/n.fee>_flashShowRoi(roiBest)+0.05 && (!lastHigher||n.date>lastHigher)) lastHigher=n.date;
     });
-    var roiBit=_flashDjPretty(roiBest.dj)+"'s "+_flashRoiX(_flashShowRoi(roiBest))+'x is the highest ROI';
+    var roiBit=_flashPoss(_flashDjPretty(roiBest.dj))+' '+_flashRoiX(_flashShowRoi(roiBest))+'x is the highest ROI';
     sentences.push(lastHigher?(roiBit+' since '+new Date(lastHigher+'T12:00:00Z').toLocaleDateString('en-US',{month:'long', day:'numeric', timeZone:'UTC'})+'.'):(roiBit+' on record.'));
   }
 
@@ -2878,7 +2878,7 @@ function _flashVenueRecap(d){
     yAny=true; yBs+=prev.bs; yFee+=prev.fee||0;
     if(prev.min!=null){ yN++; if(prev.bs>=prev.min) yBeat++; }
     var ch=_flashPctChg(+s.bsActual||0, prev.bs);
-    if(ch!=null && Math.abs(ch)>=15) nightCmp.push(_flashDjPretty(s.dj)+"'s "+_flashDayName(s.date)+' was '+_flashChgTxt(ch)+' vs 2025 ('+_flashMoney(s.bsActual)+' vs '+_flashMoney(prev.bs)+')');
+    if(ch!=null && Math.abs(ch)>=15) nightCmp.push(_flashPoss(_flashDjPretty(s.dj))+' '+_flashDayName(s.date)+' was '+_flashChgTxt(ch)+' vs 2025 ('+_flashMoney(s.bsActual)+' vs '+_flashMoney(prev.bs)+')');
   });
   if(!yAny){
     sentences.push('There is no 2025 comparison, as the venue did not operate then.');
