@@ -1657,9 +1657,13 @@ function renderMonthDrill(mm){
     inp.addEventListener('change',function(){
       var si=+inp.dataset.si;
       if(SCHED[si]){
+        var before=Object.assign({}, SCHED[si]);
         SCHED[si].cost=+inp.value||null;
         SCHED[si].fee=+inp.value||null;
         applyShowTargets(SCHED[si]);
+        if(typeof faOnFeeChange==='function' && faOnFeeChange(before, SCHED[si]) && typeof faClearDjStatus==='function'){
+          faClearDjStatus(SCHED[si]);
+        }
         persistSchedShow(SCHED[si]);
       }
       IDX=buildIdx(SCHED);

@@ -211,11 +211,11 @@ function _sameWeekday(a, b){
 }
 
 /** Unique PY assignment for a venue-month: each prior-year show used at most once. */
-var _pyMapCache={key:'', map:null};
-function clearPyMapCache(){ _pyMapCache={key:'', map:null}; }
+var _pyMapCache={};
+function clearPyMapCache(){ _pyMapCache={}; }
 function buildPyMapForMonth(venue, yr, mm){
   var cacheKey=venue+'|'+yr+'|'+mm+'|446';
-  if(_pyMapCache.key===cacheKey && _pyMapCache.map) return _pyMapCache.map;
+  if(_pyMapCache[cacheKey]) return _pyMapCache[cacheKey];
   var map={};
   var used={};
   var mi=fiscalMonthIndexFromMm(mm);
@@ -292,7 +292,7 @@ function buildPyMapForMonth(venue, yr, mm){
   }
 
   dates.forEach(function(ds){ if(!map[ds]) map[ds]=empty; });
-  _pyMapCache={key:cacheKey, map:map};
+  _pyMapCache[cacheKey]=map;
   return map;
 }
 
