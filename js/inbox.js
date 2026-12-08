@@ -118,6 +118,32 @@ function inboxFlagApprovedChange(ch){
   }catch(e){}
 }
 window.inboxFlagApprovedChange=inboxFlagApprovedChange;
+var INBOX_SPECIAL_PERF_TO='alexandra@rivieradininggroup.com';
+function inboxFlagSpecialPerfChange(ch){
+  try{
+    if(!window._fbDb || !ch) return;
+    var me=String(inboxMyEmail()||'').toLowerCase();
+    var who=inboxAuthorName();
+    var affected=[];
+    if(ch.specials && ch.specials.length) affected.push('Special ROI rule: '+ch.specials.join(', '));
+    if(ch.floors && ch.floors.length) affected.push('Special floor plan: '+ch.floors.join(', '));
+    var detail='DJ Fee changed ('+String(ch.from||'Not set')+' \u2192 '+String(ch.to||'Not set')+') on '+(ch.date||'')
+      +(ch.venue?' at '+ch.venue:'')+(ch.dj?' ('+ch.dj+')':'')+'.';
+    if(ch.reason) detail+=' Reason: '+String(ch.reason).trim()+'.';
+    if(ch.note) detail+=' Note: '+String(ch.note).trim()+'.';
+    if(affected.length) detail+=' Removed '+affected.join(' & ')+' — reverted to standard ROI rules.';
+    var rec={
+      fromName:who, fromEmail:me||'', at:new Date().toISOString(),
+      kind:'CHANGE OF SPECIAL PERFORMANCE', alert:true, field:'Fee',
+      reason:ch.reason?String(ch.reason).trim():'', note:ch.note?String(ch.note).trim():'',
+      view:'roirules', venue:ch.venue||'', date:ch.date||'', dj:ch.dj||'',
+      from:String(ch.from==null?'':ch.from), to:String(ch.to==null?'':ch.to),
+      text:detail, read:false
+    };
+    window._fbDb.ref('rdg/inbox/'+inboxKeyFor(INBOX_SPECIAL_PERF_TO)).push(rec);
+  }catch(e){}
+}
+window.inboxFlagSpecialPerfChange=inboxFlagSpecialPerfChange;
 function inboxUnreadCount(){
   var n=0; _inboxItems.forEach(function(m){ if(!m.read) n++; }); return n;
 }

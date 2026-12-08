@@ -1105,15 +1105,21 @@ function faAuditSummaryHtml(uid, ds, show){
     if(!at) return '';
     try{
       var d=new Date(at);
-      if(!isNaN(d.getTime())) return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+', '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+      if(!isNaN(d.getTime())) return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' at '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
     }catch(e){}
     return String(at||'');
   };
-  var describe=function(e){
+  var valOr=function(v){ return (v!=null&&String(v).trim())?String(v).trim():'Not set'; };
+  var clauseHtml=function(e){
     var f=String(e.field||'Change');
-    var from=e.from!=null&&String(e.from).trim()?String(e.from).trim():'Not set';
-    var to=e.to!=null&&String(e.to).trim()?String(e.to).trim():'Not set';
-    return f+' changed from '+from+' to '+to;
+    var from=valOr(e.from), to=valOr(e.to);
+    if(f==='DJ'){
+      return '<span class="fa-det-em">changed the DJ from '+_escHtml(from)+' to '+_escHtml(to)+'</span>';
+    }
+    if(f==='Fee'){
+      return '<span class="fa-det-em">changed the DJ fee from '+_escHtml(from)+' to '+_escHtml(to)+'</span>';
+    }
+    return 'updated '+_escHtml(f)+' from '+_escHtml(from)+' to '+_escHtml(to);
   };
   var notes=[], seenNote={};
   var pushNote=function(txt, meta){
@@ -1129,29 +1135,39 @@ function faAuditSummaryHtml(uid, ds, show){
   });
   if(show && show.note) pushNote(show.note, 'Show note');
 
+  var keyList=list.filter(function(e){ return e && (e.field==='DJ'||e.field==='Fee'); });
+  var src=keyList.length?keyList:list;
+
   var summary='';
-  if(!list.length){
+  if(!src.length){
     summary='<div class="fa-det-sum-txt">No edits recorded yet for this performance.</div>';
   }else{
-    /* Group entries from the latest edit batch (same person + within 2 minutes) into sentence 1, and prior change into sentence 2. */
-    var first=list[0];
+    var first=src[0];
     var firstT=first.at?new Date(first.at).getTime():0;
     var batch=[first], rest=[];
-    for(var i=1;i<list.length;i++){
-      var e=list[i];
+    for(var i=1;i<src.length;i++){
+      var e=src[i];
       var t=e.at?new Date(e.at).getTime():0;
       if(e.by===first.by && Math.abs(firstT-t)<=120000) batch.push(e);
       else rest.push(e);
     }
-    var changes=batch.map(describe).join('; ');
+    var joinClauses=function(arr){
+      var parts=arr.map(clauseHtml);
+      if(parts.length===1) return parts[0];
+      return parts.slice(0,-1).join(', ')+' and '+parts[parts.length-1];
+    };
     var reason=batch.map(function(e){ return e.reason||''; }).filter(Boolean)[0]||'';
-    var s1='Latest update on <b>'+_escHtml(fmtAt(first.at))+'</b>'+(first.by?' by <b>'+_escHtml(first.by)+'</b>':'')+': '
-      +_escHtml(changes)+(reason?' <b>('+_escHtml(reason)+')</b>':'')+'.';
+    var who1=first.by?_escHtml(first.by):'Someone';
+    var when1=fmtAt(first.at);
+    var s1=(when1?'On <b>'+_escHtml(when1)+'</b>, ':'')+'<b>'+who1+'</b> '+joinClauses(batch)
+      +(reason?' (Reason: <b>'+_escHtml(reason)+'</b>)':'')+'.';
     var s2='';
     if(rest.length){
       var prev=rest[0];
-      s2=' Previously updated on <b>'+_escHtml(fmtAt(prev.at))+'</b>'+(prev.by?' by <b>'+_escHtml(prev.by)+'</b>':'')
-        +' ('+_escHtml(describe(prev))+(prev.reason?' · '+_escHtml(prev.reason):'')+').';
+      var who2=prev.by?_escHtml(prev.by):'Someone';
+      var when2=fmtAt(prev.at);
+      s2=' Previously'+(when2?' on <b>'+_escHtml(when2)+'</b>':'')+', <b>'+who2+'</b> '+clauseHtml(prev)
+        +(prev.reason?' (Reason: <b>'+_escHtml(prev.reason)+'</b>)':'')+'.';
     }
     summary='<div class="fa-det-sum-txt">'+s1+s2+'</div>';
   }

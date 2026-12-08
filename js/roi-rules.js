@@ -866,6 +866,37 @@ function roiClearDayFloorPlan(){
   if(typeof saveRoiFloorPlans==='function') saveRoiFloorPlans();
   renderRoiRulesPage();
 }
+/* When a DJ fee changes on an existing show, automatically clear any Special ROI Rule
+   and any one-day Special Floor Plan on that venue + date so standard ROI rules apply again. */
+function roiClearSpecialsForShow(venue, dateStr){
+  var removedSpecials=[], removedFloors=[];
+  if(!venue || !dateStr) return {removed:false, specials:removedSpecials, floors:removedFloors};
+  if(typeof ROI_SPECIAL_EVENTS==='object' && ROI_SPECIAL_EVENTS){
+    Object.keys(ROI_SPECIAL_EVENTS).forEach(function(k){
+      var ev=ROI_SPECIAL_EVENTS[k];
+      if(!ev || ev.venue!==venue) return;
+      var st=ev.start||'', en=ev.end||st;
+      if(st && dateStr>=st && dateStr<=en){
+        removedSpecials.push(ev.label||ev.dj||('Special '+st));
+        delete ROI_SPECIAL_EVENTS[k];
+      }
+    });
+    if(removedSpecials.length && typeof saveRoiSpecialEvents==='function') saveRoiSpecialEvents();
+  }
+  if(typeof ROI_FLOOR_PLANS==='object' && ROI_FLOOR_PLANS){
+    var fpUid=_roiOneDayFloorUid(venue, dateStr);
+    if(fpUid && ROI_FLOOR_PLANS[fpUid] && ROI_FLOOR_PLANS[fpUid].oneDay){
+      removedFloors.push(_roiFloorName(ROI_FLOOR_PLANS[fpUid])||'One-day floor plan');
+      delete ROI_FLOOR_PLANS[fpUid];
+      if(typeof saveRoiFloorPlans==='function') saveRoiFloorPlans();
+    }
+  }
+  if((removedSpecials.length||removedFloors.length) && typeof curView!=='undefined' && curView==='roirules'){
+    try{ renderRoiRulesPage(); }catch(e){}
+  }
+  return {removed:(removedSpecials.length+removedFloors.length)>0, specials:removedSpecials, floors:removedFloors};
+}
+window.roiClearSpecialsForShow=roiClearSpecialsForShow;
 
 function _roiFeeOnDate(venue, dateStr){
   var fee=0;

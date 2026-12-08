@@ -3333,6 +3333,7 @@ tr.ib-landed>td{background-image:linear-gradient(rgba(37,99,235,.10),rgba(37,99,
 .fa-det-tbl-tot{display:flex;align-items:center;justify-content:space-between;margin-top:9px;padding:9px 12px;border-radius:9px;background:#f0f9ff;border:1px solid #bae6fd;font-size:12.5px;font-weight:700;color:#0b2e40}
 .fa-det-tbl-tot b{font-size:15px;font-weight:900;color:#0b2e40}
 .fa-det-sum-txt{font-size:12.5px;line-height:1.5;color:#1e293b;padding:10px 12px;border-radius:9px;background:#f8fafc;border:1px solid #e2e8f0}
+.fa-det-em{font-weight:800;color:#0b2e40;text-decoration:underline;text-decoration-color:#0b2e40;text-underline-offset:2px}
 .fa-det-notes{margin-top:8px;padding:9px 12px;border-radius:9px;background:#fffbeb;border:1px solid #fde68a}
 .fa-det-notes-hd{font-size:10px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;color:#92400e;margin-bottom:4px}
 .fa-det-note-item{font-size:12px;line-height:1.45;color:#451a03}

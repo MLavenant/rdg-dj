@@ -261,7 +261,6 @@ function _modalSalesBlock(venue, dateStr, feeToAdd, name){
 function _modalArtistBlock(proj, venue, dateStr){
   if(!proj || !proj.p) return '';
   var p=proj.p;
-  var fair=realisticSuggestedFee(p, venue, dateStr) || cappedSuggestedFee(p.avg_bs, p.avg_fee);
   return '<div class="dj-sugg-sec dj-sugg-artist">'
     +'<div class="dj-sugg-sec-hd">Artist history</div>'
     +'<button type="button" class="dj-sugg-hd" style="cursor:pointer;text-decoration:underline;background:none;border:0;padding:0;font-family:inherit" onclick="openDjShowHistory(decodeURIComponent(\''+encodeURIComponent(p.name)+'\'))" title="Click to see every booking">'+p.display+' &mdash; '+p.n+' shows on record</button>'
@@ -269,8 +268,6 @@ function _modalArtistBlock(proj, venue, dateStr){
     +'<div class="dj-sugg-row"><span>Avg BS delivered</span><b>'+$k(p.avg_bs)+'</b></div>'
     +'<div class="dj-sugg-row"><span>Avg ROI achieved</span><b class="kc-b">'+(p.avg_roi_a||'-')+'x</b></div>'
     +'<div class="dj-sugg-row"><span>Beat rate</span><b class="'+(p.beat_rate>=60?'hit':'low')+'">'+p.beat_rate+'%</b></div>'
-    +'<div class="dj-sugg-row"><span class="muted">Suggested fee aims for ~50% historical beat vs target</span><b></b></div>'
-    +'<button type="button" class="dj-sugg-use" onclick="useSuggestedFee('+fair+')">Use realistic suggested fee: '+$k(fair)+'</button>'
     +'</div>';
 }
 function _modalBookingEngineBlock(venue, dateStr, fee, name){
@@ -1419,6 +1416,28 @@ function saveEvent(){
   try{ lockedBefore=!!(before && typeof faFinanceStatus==='function' && typeof faRawDjStatus==='function' && faFinanceStatus(before)==='Finance Approved' && faRawDjStatus(before)==='Confirmed'); }catch(eLk){}
   window._showHistFeePending=feeChanged?{locked:lockedBefore, reason:changeReason, note:changeNote, venue:v, date:d, dj:dj, uid:rec._uid, from:(typeof showHistMoney==='function'?showHistMoney(prevFee):String(prevFee==null?'Not set':prevFee)), to:(typeof showHistMoney==='function'?showHistMoney(nextFee):String(nextFee==null?'Not set':nextFee))}:null;
   window._showHistDjPending=djChanged?{locked:lockedBefore, reason:changeReason, note:changeNote, venue:v, date:d, dj:nextDj||prevDj, uid:rec._uid, from:prevDj||'Not set', to:nextDj||'Not set'}:null;
+  /* If DJ Fee changed on an existing show, revert ROI targets back to standard ROI Rules
+     and automatically delete any Special ROI Rule or one-day Special Floor Plan on that date,
+     flagging Alexandra in her Inbox as CHANGE OF SPECIAL PERFORMANCE. */
+  var specialCleared=null;
+  if(before && feeChanged){
+    rec.bs_m=null;
+    rec.roi_t=null;
+    try{
+      if(typeof roiClearSpecialsForShow==='function'){
+        specialCleared=roiClearSpecialsForShow(v, d);
+        if(specialCleared && specialCleared.removed && typeof inboxFlagSpecialPerfChange==='function'){
+          inboxFlagSpecialPerfChange({
+            venue:v, date:d, dj:nextDj||prevDj,
+            from:(typeof showHistMoney==='function'?showHistMoney(prevFee):String(prevFee==null?'Not set':prevFee)),
+            to:(typeof showHistMoney==='function'?showHistMoney(nextFee):String(nextFee==null?'Not set':nextFee)),
+            reason:changeReason, note:changeNote,
+            specials:specialCleared.specials, floors:specialCleared.floors
+          });
+        }
+      }
+    }catch(eSp){}
+  }
   /* Normalize undefined → null so Firebase writes and in-memory state stay clean. */
   Object.keys(rec).forEach(function(k){ if(rec[k]===undefined) rec[k]=null; });
   if(_editIdx>=0){
