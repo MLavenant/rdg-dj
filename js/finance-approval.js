@@ -325,9 +325,13 @@ function faMonthOnBudget(show){
   if(!show||!show.d||typeof fiscalInfoForDate!=='function') return false;
   var info=fiscalInfoForDate(show.d);
   if(!info) return false;
-  var pos=faGuestPosition(show.v||show.venue, info.year, info.mm);
-  if(!pos||pos.budget==null||!(pos.budget>0)) return false;
-  return pos.spend<=pos.budget;
+  var v=show.v||show.venue;
+  var ck=_faPass?(v+'|'+info.year+'|'+info.mm):'';
+  if(_faPass && Object.prototype.hasOwnProperty.call(_faPass.onBud, ck)) return _faPass.onBud[ck];
+  var pos=faGuestPosition(v, info.year, info.mm);
+  var ok=!!(pos&&pos.budget!=null&&pos.budget>0&&pos.spend<=pos.budget);
+  if(_faPass) _faPass.onBud[ck]=ok;
+  return ok;
 }
 function faOpenLane(){ return false; }
 function faCanSeeFinance(){
