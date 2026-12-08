@@ -1110,14 +1110,16 @@ function faAuditSummaryHtml(uid, ds, show){
     return String(at||'');
   };
   var valOr=function(v){ return (v!=null&&String(v).trim())?String(v).trim():'Not set'; };
-  var clauseHtml=function(e){
+  var curDjName=String((show&&show.dj)||'').trim();
+  var clauseHtml=function(e, hasDjInBatch){
     var f=String(e.field||'Change');
     var from=valOr(e.from), to=valOr(e.to);
     if(f==='DJ'){
       return '<span class="fa-det-em">changed the DJ from '+_escHtml(from)+' to '+_escHtml(to)+'</span>';
     }
     if(f==='Fee'){
-      return '<span class="fa-det-em">changed the DJ fee from '+_escHtml(from)+' to '+_escHtml(to)+'</span>';
+      var forDj=(!hasDjInBatch && curDjName)?(' for '+_escHtml(curDjName)):'';
+      return '<span class="fa-det-em">changed the DJ fee'+forDj+' from '+_escHtml(from)+' to '+_escHtml(to)+'</span>';
     }
     return 'updated '+_escHtml(f)+' from '+_escHtml(from)+' to '+_escHtml(to);
   };
@@ -1142,32 +1144,45 @@ function faAuditSummaryHtml(uid, ds, show){
   if(!src.length){
     summary='<div class="fa-det-sum-txt">No edits recorded yet for this performance.</div>';
   }else{
-    var first=src[0];
-    var firstT=first.at?new Date(first.at).getTime():0;
-    var batch=[first], rest=[];
-    for(var i=1;i<src.length;i++){
-      var e=src[i];
-      var t=e.at?new Date(e.at).getTime():0;
-      if(e.by===first.by && Math.abs(firstT-t)<=120000) batch.push(e);
-      else rest.push(e);
-    }
+    var takeBatch=function(arr){
+      var first=arr[0];
+      var firstT=first.at?new Date(first.at).getTime():0;
+      var batch=[first], rest=[];
+      for(var i=1;i<arr.length;i++){
+        var e=arr[i];
+        var t=e.at?new Date(e.at).getTime():0;
+        if(e.by===first.by && Math.abs(firstT-t)<=120000) batch.push(e);
+        else rest.push(e);
+      }
+      /* Always show DJ Name change before DJ Fee change when both happened together. */
+      batch.sort(function(a,b){
+        var r=function(x){ return x.field==='DJ'?0:(x.field==='Fee'?1:2); };
+        return r(a)-r(b);
+      });
+      return {batch:batch, rest:rest};
+    };
     var joinClauses=function(arr){
-      var parts=arr.map(clauseHtml);
+      var hasDj=arr.some(function(x){ return x.field==='DJ'; });
+      var parts=arr.map(function(x){ return clauseHtml(x, hasDj); });
       if(parts.length===1) return parts[0];
       return parts.slice(0,-1).join(', ')+' and '+parts[parts.length-1];
     };
-    var reason=batch.map(function(e){ return e.reason||''; }).filter(Boolean)[0]||'';
+    var b1=takeBatch(src);
+    var first=b1.batch[0];
+    var reason=b1.batch.map(function(e){ return e.reason||''; }).filter(Boolean)[0]||'';
     var who1=first.by?_escHtml(first.by):'Someone';
     var when1=fmtAt(first.at);
-    var s1=(when1?'On <b>'+_escHtml(when1)+'</b>, ':'')+'<b>'+who1+'</b> '+joinClauses(batch)
+    var s1=(when1?'On <b>'+_escHtml(when1)+'</b>, ':'')+'<b>'+who1+'</b> '+joinClauses(b1.batch)
       +(reason?' (Reason: <b>'+_escHtml(reason)+'</b>)':'')+'.';
     var s2='';
-    if(rest.length){
-      var prev=rest[0];
+    if(b1.rest.length){
+      var b2=takeBatch(b1.rest);
+      var prev=b2.batch[0];
       var who2=prev.by?_escHtml(prev.by):'Someone';
       var when2=fmtAt(prev.at);
-      s2=' Previously'+(when2?' on <b>'+_escHtml(when2)+'</b>':'')+', <b>'+who2+'</b> '+clauseHtml(prev)
-        +(prev.reason?' (Reason: <b>'+_escHtml(prev.reason)+'</b>)':'')+'.';
+      var reason2=b2.batch.map(function(e){ return e.reason||''; }).filter(Boolean)[0]||'';
+      s2=' Previously'+(when2?' on <b>'+_escHtml(when2)+'</b>':'')+', <b>'+who2+'</b> '+joinClauses(b2.batch)
+        +(reason2?' (Reason: <b>'+_escHtml(reason2)+'</b>)':'')+'.';
     }
     summary='<div class="fa-det-sum-txt">'+s1+s2+'</div>';
   }
