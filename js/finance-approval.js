@@ -84,10 +84,12 @@ function faAutoApproved(show){
 }
 function faFinanceStatus(show){
   if(!faFinanceTrack(show)) return '';
+  var rec=FINANCE_STATUS[faKey(show)];
+  /* Explicit Super Owner reset to Not set overrides auto-approval and legacy status. */
+  if(rec&&typeof rec==='object'&&rec.s===''&&rec.why==='superowner reset') return '';
   var raw=faRawDjStatus(show);
   /* A DJ status never counts as finance approval. Approval is only the finance record. */
   if(FA_FIN.indexOf(raw)>=0) return raw;
-  var rec=FINANCE_STATUS[faKey(show)];
   var stored=rec&&typeof rec==='object'&&rec.s!=null&&FA_FIN.indexOf(rec.s)>=0?rec.s:'';
   /* An Owner decision stays. A stored To approve does not override a fee under $5,000. */
   if(stored==='Finance Approved'||stored==='Finance declined') return stored;
@@ -138,8 +140,21 @@ function faStatusSelectOptionsHtml(show, djSt){
   return h;
 }
 function faFinanceSelectHtml(show, ds, idx){
-  var st=faFinanceStatus(show)||'Finance to Approve';
+  var rawSt=faFinanceStatus(show);
   var uid=String((typeof ensureShowUid==='function')?ensureShowUid(show):'').replace(/"/g,'&quot;');
+  if(faIsSuperApprover()){
+    var cur=rawSt||'';
+    var opts=[
+      {v:'', l:'Not set'},
+      {v:'Finance to Approve', l:'To approve'},
+      {v:'Finance Approved', l:'Approved'},
+      {v:'Finance declined', l:'Declined'}
+    ];
+    return '<select class="fa-fs-sel '+faFinanceTone(cur)+'" data-action="finStatus" data-ds="'+ds+'" data-idx="'+idx+'" data-uid="'+uid+'" title="Super Owner: change Finance Status">'
+      +opts.map(function(o){ return '<option value="'+o.v+'"'+(cur===o.v?' selected':'')+'>'+o.l+'</option>'; }).join('')
+      +'</select>';
+  }
+  var st=rawSt||'Finance to Approve';
   return '<span class="fa-fs-sel fa-fs-lock '+faFinanceTone(st)+'" data-ds="'+ds+'" data-idx="'+idx+'" data-uid="'+uid+'"'
     +' title="Finance Status is set in Finance Approval. A fee under $5,000 is approved on its own.">'
     +faFinanceShort(st)+'</span>';
@@ -199,6 +214,9 @@ function faSetFinance(show, status, why){
     why:why||'manual'
   };
   FINANCE_STATUS[key]=rec;
+  if(!status && FA_FIN.indexOf(faRawDjStatus(show))>=0){
+    faClearDjStatus(show);
+  }
   if(window._fbDb){
     try{ window._fbDb.ref('rdg/financeStatus/'+key).set(rec); }catch(e){}
   }
@@ -247,7 +265,18 @@ function faApproveExistingDj(){
     faSetFinance(r,'Finance Approved','dj status already set');
   });
 }
-function faSetFinanceFromSelect(){
+function faSetFinanceFromSelect(sel){
+  if(faIsSuperApprover() && sel){
+    var uid=sel.dataset&&sel.dataset.uid;
+    var show=uid?faFindShow(uid):null;
+    if(!show && sel.dataset && sel.dataset.idx!=null && typeof SCHED!=='undefined') show=SCHED[+sel.dataset.idx]||null;
+    if(show){
+      var next=String(sel.value||'');
+      faSetFinance(show, next, next?'superowner override':'superowner reset');
+      faRefreshViews();
+      return;
+    }
+  }
   try{ alert('Finance Status is changed in Finance Approval. The calendar only shows it.'); }catch(e){}
   faRefreshViews();
 }
@@ -1031,30 +1060,116 @@ function renderFinanceApproval(){
 function faTierMinsHtml(venue, dateStr, fee, bsTarget){
   var priced=(typeof calcTierPricesForShow==='function')?calcTierPricesForShow(venue, dateStr, fee):null;
   var tiers=(priced&&priced.tiers&&priced.tiers.length)?priced.tiers:null;
+  var totalRev=0, totalTables=0, cardsHtml='';
   if(tiers){
-    return '<div class="fa-det-tiers">'+tiers.map(function(t){
+    cardsHtml='<div class="fa-det-tiers">'+tiers.map(function(t){
       var price=t.suggested!=null?t.suggested:t.minimum;
       var cnt=t.tables?t.tables.length:(t.count||0);
+      if(price!=null && isFinite(+price) && cnt>0){ totalRev+=(+price)*cnt; totalTables+=cnt; }
       return '<div class="fa-det-tier" style="border-left:3px solid '+(t.color||'#0b2e40')+'">'
         +'<div class="fa-det-tname">'+_escHtml(t.name||'')+'</div>'
         +'<div class="fa-det-tprice">'+(price!=null?$k(price):'—')+'<span>/ table</span></div>'
         +'<div class="fa-det-tmeta">'+(cnt?cnt+' tables':'')+'</div>'
         +'</div>';
     }).join('')+'</div>';
+  }else{
+    var fp=(typeof getVipFloorPlan==='function')?getVipFloorPlan(venue, dateStr):null;
+    if(fp && fp.tiers && fp.tiers.length){
+      var scale=(bsTarget>0 && fp.baseBs>0)?(bsTarget/fp.baseBs):1;
+      cardsHtml='<div class="fa-det-tiers">'+fp.tiers.map(function(t){
+        var price=t.min?Math.round(t.min*scale/100)*100:null;
+        var cnt=+(t.tables||0);
+        if(price!=null && isFinite(+price) && cnt>0){ totalRev+=(+price)*cnt; totalTables+=cnt; }
+        return '<div class="fa-det-tier">'
+          +'<div class="fa-det-tname">'+_escHtml(t.name||t.tier||'')+'</div>'
+          +'<div class="fa-det-tprice">'+(price!=null?$k(price):'—')+'<span>/ table</span></div>'
+          +'<div class="fa-det-tmeta">'+(cnt?cnt+' tables':'')+'</div>'
+          +'</div>';
+      }).join('')+'</div>';
+    }
   }
-  var fp=(typeof getVipFloorPlan==='function')?getVipFloorPlan(venue, dateStr):null;
-  if(fp && fp.tiers && fp.tiers.length){
-    var scale=(bsTarget>0 && fp.baseBs>0)?(bsTarget/fp.baseBs):1;
-    return '<div class="fa-det-tiers">'+fp.tiers.map(function(t){
-      var price=t.min?Math.round(t.min*scale/100)*100:null;
-      return '<div class="fa-det-tier">'
-        +'<div class="fa-det-tname">'+_escHtml(t.name||t.tier||'')+'</div>'
-        +'<div class="fa-det-tprice">'+(price!=null?$k(price):'—')+'<span>/ table</span></div>'
-        +'<div class="fa-det-tmeta">'+(t.tables?t.tables+' tables':'')+'</div>'
-        +'</div>';
-    }).join('')+'</div>';
+  if(!cardsHtml) return '<div class="fa-none">No floor plan table minimums available for this location/date.</div>';
+  var totBar='';
+  if(totalRev>0){
+    totBar='<div class="fa-det-tbl-tot">'
+      +'<span>BS Target from tables'+(totalTables?' ('+totalTables+' tables)':'')+'</span>'
+      +'<b>'+$k(totalRev)+'</b>'
+      +'</div>';
   }
-  return '<div class="fa-none">No floor plan table minimums available for this location/date.</div>';
+  return cardsHtml+totBar;
+}
+function faAuditSummaryHtml(uid, ds, show){
+  var list=(typeof showHistMergedList==='function')?showHistMergedList(uid, ds):[];
+  var fmtAt=function(at){
+    if(typeof _acctFmtAt==='function') return _acctFmtAt(at);
+    if(!at) return '';
+    try{
+      var d=new Date(at);
+      if(!isNaN(d.getTime())) return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+', '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+    }catch(e){}
+    return String(at||'');
+  };
+  var describe=function(e){
+    var f=String(e.field||'Change');
+    var from=e.from!=null&&String(e.from).trim()?String(e.from).trim():'Not set';
+    var to=e.to!=null&&String(e.to).trim()?String(e.to).trim():'Not set';
+    return f+' changed from '+from+' to '+to;
+  };
+  var notes=[], seenNote={};
+  var pushNote=function(txt, meta){
+    var s=String(txt||'').trim();
+    if(!s) return;
+    var k=s.toLowerCase();
+    if(seenNote[k]) return;
+    seenNote[k]=1;
+    notes.push({text:s, meta:meta||''});
+  };
+  list.forEach(function(e){
+    if(e && e.note) pushNote(e.note, (e.by?e.by:'')+(e.at?(e.by?' · ':'')+fmtAt(e.at):''));
+  });
+  if(show && show.note) pushNote(show.note, 'Show note');
+
+  var summary='';
+  if(!list.length){
+    summary='<div class="fa-det-sum-txt">No edits recorded yet for this performance.</div>';
+  }else{
+    /* Group entries from the latest edit batch (same person + within 2 minutes) into sentence 1, and prior change into sentence 2. */
+    var first=list[0];
+    var firstT=first.at?new Date(first.at).getTime():0;
+    var batch=[first], rest=[];
+    for(var i=1;i<list.length;i++){
+      var e=list[i];
+      var t=e.at?new Date(e.at).getTime():0;
+      if(e.by===first.by && Math.abs(firstT-t)<=120000) batch.push(e);
+      else rest.push(e);
+    }
+    var changes=batch.map(describe).join('; ');
+    var reason=batch.map(function(e){ return e.reason||''; }).filter(Boolean)[0]||'';
+    var s1='Latest update on <b>'+_escHtml(fmtAt(first.at))+'</b>'+(first.by?' by <b>'+_escHtml(first.by)+'</b>':'')+': '
+      +_escHtml(changes)+(reason?' <b>('+_escHtml(reason)+')</b>':'')+'.';
+    var s2='';
+    if(rest.length){
+      var prev=rest[0];
+      s2=' Previously updated on <b>'+_escHtml(fmtAt(prev.at))+'</b>'+(prev.by?' by <b>'+_escHtml(prev.by)+'</b>':'')
+        +' ('+_escHtml(describe(prev))+(prev.reason?' · '+_escHtml(prev.reason):'')+').';
+    }
+    summary='<div class="fa-det-sum-txt">'+s1+s2+'</div>';
+  }
+  var notesHtml='';
+  if(notes.length){
+    notesHtml='<div class="fa-det-notes">'
+      +'<div class="fa-det-notes-hd">Notes</div>'
+      +notes.map(function(n){
+        return '<div class="fa-det-note-item">'+_escHtml(n.text)+(n.meta?' <span>— '+_escHtml(n.meta)+'</span>':'')+'</div>';
+      }).join('')
+      +'</div>';
+  }
+  var fullLog='';
+  if(list.length && typeof showHistRowsHtml==='function'){
+    fullLog='<details class="fa-det-more"><summary>View full history ('+list.length+')</summary>'
+      +'<div class="fa-chg-audit-list" style="margin-top:6px">'+showHistRowsHtml(uid, ds)+'</div></details>';
+  }
+  return summary+notesHtml+fullLog;
 }
 function faOpenDetail(uid){
   var show=faFindShow(uid);
@@ -1072,7 +1187,16 @@ function faOpenDetail(uid){
   var pyFee=py&&py.py_fee!=null&&isFinite(+py.py_fee)?+py.py_fee:null;
   var pyBs=py&&py.py_bs_a!=null&&isFinite(+py.py_bs_a)?+py.py_bs_a:null;
   var pyRoi=(pyFee>0&&pyBs!=null)?pyBs/pyFee:(py&&py.py_roi_a!=null?+py.py_roi_a:null);
-  var auditHtml=(typeof showHistRowsHtml==='function')?showHistRowsHtml(uid, show.d):'<div class="fa-none">No audit history.</div>';
+  var canDec=faCanDecide(show);
+  var canAsk=financeCanApprove();
+  var actBtns='';
+  if(canDec){
+    actBtns+='<button type="button" class="fa-det-btn fa-det-approve">&#10003; Approve</button>'
+      +'<button type="button" class="fa-det-btn fa-det-decline">&#10007; Decline</button>';
+  }
+  if(canAsk){
+    actBtns+='<button type="button" class="fa-det-btn fa-det-ask">? Ask question</button>';
+  }
   var back=document.createElement('div');
   back.id='faDetModal';
   back.className='fa-ask-back';
@@ -1098,14 +1222,23 @@ function faOpenDetail(uid){
     +'<div class="fa-det-sec" style="margin-top:14px">Price per table to reach minimum</div>'
     +faTierMinsHtml(venue, show.d, fee, bsT)
     +'<div class="fa-det-sec" style="margin-top:16px">Audit trail</div>'
-    +'<div class="fa-chg-audit-list">'+auditHtml+'</div>'
-    +'<div class="fa-ask-row"><button type="button" class="fa-ask-send fa-det-close">Close</button></div>'
+    +faAuditSummaryHtml(uid, show.d, show)
+    +'<div class="fa-det-foot">'
+      +'<div class="fa-det-acts">'+actBtns+'</div>'
+      +'<button type="button" class="fa-ask-send fa-det-close">Close</button>'
+    +'</div>'
     +'</div>';
   document.body.appendChild(back);
   function close(){ if(back.parentNode) back.remove(); }
   back.addEventListener('click', function(ev){ if(ev.target===back) close(); });
   back.querySelector('.fa-det-x').onclick=close;
   back.querySelector('.fa-det-close').onclick=close;
+  var bApp=back.querySelector('.fa-det-approve');
+  if(bApp) bApp.onclick=function(){ close(); faDecide(uid, 'Finance Approved'); };
+  var bDec=back.querySelector('.fa-det-decline');
+  if(bDec) bDec.onclick=function(){ close(); faDecide(uid, 'Finance declined'); };
+  var bAsk=back.querySelector('.fa-det-ask');
+  if(bAsk) bAsk.onclick=function(){ close(); faOpenQuestion(uid); };
 }
 function faArtisticEmails(){
   var people=(typeof signInPeople==='function')?signInPeople():[];
