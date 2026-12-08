@@ -76,11 +76,11 @@ function faDjStatus(show){
   var raw=faRawDjStatus(show);
   return FA_FIN.indexOf(raw)>=0?'':raw;
 }
-/* A booked fee under $5,000 does not wait in Finance Approval. */
+/* A booked fee under $5,000 does not wait in Finance Approval, as long as the month is within budget. */
 function faAutoApproved(show){
   if(!RULES_ACTION||!faInScope(show)) return false;
   var fee=faFee(show);
-  return fee>0 && fee<5000;
+  return fee>0 && fee<5000 && faMonthOnBudget(show);
 }
 function faFinanceStatus(show){
   if(!faFinanceTrack(show)) return '';
@@ -271,7 +271,9 @@ function faOnFeeChange(before, rec){
     var stored=FINANCE_STATUS[faKey(before)];
     var approved=stored&&stored.fee!=null&&isFinite(+stored.fee)?+stored.fee:oldFee;
     if(newFee>approved){
-      faSetFinance(rec, 'Finance to Approve', 'fee raised from '+approved+' to '+newFee);
+      /* Still within the month's Guest DJ budget (and not a Super Owner >$30K night): no new approval needed. */
+      if(faMonthOnBudget(rec) && !faForGreg(rec)) return false;
+      faSetFinance(rec, 'Finance to Approve', 'fee raised over budget from '+approved+' to '+newFee);
       return !!faDjStatus(before);
     }
     return false;
@@ -305,12 +307,11 @@ function faMonthBudget(show){
   var n=g&&g.amount!=null?+g.amount:null;
   return n!=null&&isFinite(n)?n:null;
 }
-/* Above $30K is always Super Owner. The 5% rule applies only when the month is over budget. */
+/* Above $30K is always Super Owner. Over budget, above 5% of that month's budget is also Super Owner (<=5% is Owner). */
 function faForGreg(show){
   var fee=faFee(show);
   if(fee>30000) return true;
   if(faMonthOnBudget(show)) return false;
-  if(!(fee>5000)) return false;
   var budget=faMonthBudget(show);
   return budget>0 && fee/budget>0.05;
 }
@@ -892,10 +893,10 @@ function renderFinanceApproval(){
     html+='<button type="button" class="fa-approve-all fa-approve-all-top" data-fa="approveall" data-scope="all"'+(allN?'':' disabled')+' title="Approve every pending night you can decide, at all four locations">&#10003; Approve all pending ('+allN+')</button>';
   }
   html+='</div>';
-  var laneNote=RULES_ACTION?' A fee under $5,000 is approved on its own and is not in this list. While the month is under its Guest DJ budget, Super Owner is involved only for a night above $30K.':'';
+  var laneNote=RULES_ACTION?' A fee under $5,000 is approved on its own only while the month is within budget. Raising a fee while still within budget does not re-flag Owner approval; lowering a fee never flags.':'';
   html+='<div class="fa-rule">'+(greg
-    ?'Super Owner. You approve a night above $30K. When the month is over its Guest DJ budget, you also approve a night above $5K that is more than 5% of that budget.'
-    :'Owner. You approve the nights in this list. Super Owner takes a night above $30K, and, only when the month is over budget, a night above $5K that is more than 5% of that budget.')+laneNote+'</div>';
+    ?'Super Owner. You approve a night above $30K, and, when the month is over its Guest DJ budget, any night above 5% of that budget.'
+    :'Owner. You approve nights when the month is over budget and the fee is 5% or less of budget (or new bookings within budget above $5K). Super Owner takes nights above $30K, or above 5% of an over-budget month.')+laneNote+'</div>';
   if(!live) html+='<div class="fa-note">Finance approval applies to 2027 performances. 2026 is shown against budget only.</div>';
   var yearRow=faRange(venue, when.year, 0, 11);
   if(sum){
