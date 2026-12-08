@@ -3289,3 +3289,51 @@ tr.ib-landed>td{background-image:linear-gradient(rgba(37,99,235,.10),rgba(37,99,
 /* Ticket sales under BS Actual (calendar list, month grid) */
 .sc-tix{font-size:9px;font-weight:700;color:var(--ink3);letter-spacing:.01em;margin-top:1px;white-space:nowrap}
 .cg-chip-tix{font-size:8px;font-weight:700;color:var(--ink3);margin-top:1px;white-space:nowrap}
+
+/* Show edit change reason QCM + audit trail */
+.fa-chg-box{margin-top:10px;padding:12px 14px;border:1.5px solid #f59e0b;border-radius:10px;background:#fffbeb}
+.fa-chg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:800;color:#92400e;margin-bottom:8px}
+.fa-chg-req{font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:#fef3c7;color:#b45309;border:1px solid #fcd34d}
+.fa-chg-opts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.fa-chg-opt{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:8px;border:1px solid #e2e8f0;background:#fff;font-size:12px;font-weight:700;color:#0f172a;cursor:pointer;transition:border-color .12s,background .12s}
+.fa-chg-opt:hover{border-color:#0b2e40}
+.fa-chg-opt input{margin:0;accent-color:#0b2e40;cursor:pointer}
+.fa-chg-opt:has(input:checked){border-color:#0b2e40;background:#f0f9ff;color:#0b2e40}
+.fa-chg-note-wrap{margin-top:6px}
+.fa-chg-note-wrap label{display:block;font-size:11px;font-weight:800;color:#475569;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
+.fa-chg-note-wrap textarea{width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;background:#fff;font:inherit;font-size:12.5px;color:#0f172a;resize:vertical}
+.fa-chg-note-wrap textarea:focus{outline:none;border-color:#0b2e40}
+.fa-chg-err{margin-top:6px;font-size:12px;font-weight:800;color:#b91c1c}
+.fa-chg-audit{margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:#f8fafc}
+.fa-chg-audit-hd{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#0b2e40;margin-bottom:6px}
+.fa-chg-audit-list{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto}
+.acct-hist-reason{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:10px;font-weight:800;vertical-align:middle}
+.acct-hist-note{font-size:11.5px;color:#334155;margin-top:2px;font-style:italic}
+
+/* Finance approval clickable performance detail modal */
+.fa-perf-btn{background:none;border:0;padding:0;margin:0;font:inherit;font-size:14px;font-weight:800;color:#0b2e40;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(11,46,64,.3);text-underline-offset:2px}
+.fa-perf-btn:hover{color:#1d4ed8;text-decoration-color:#1d4ed8}
+.fa-det-card{width:min(680px,94vw);max-height:88vh;overflow-y:auto;background:#fff;border-radius:14px;padding:18px 20px;box-shadow:0 24px 60px rgba(15,23,42,.28)}
+.fa-det-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid #e2e8f0}
+.fa-det-hd h3{margin:0;font-size:18px;font-weight:900;color:#0f172a}
+.fa-det-hd .fa-det-sub{font-size:12px;font-weight:700;color:#64748b;margin-top:2px}
+.fa-det-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+@media(max-width:640px){.fa-det-grid{grid-template-columns:1fr}}
+.fa-det-box{border:1px solid #e2e8f0;border-radius:10px;padding:11px 13px;background:#f8fafc}
+.fa-det-sec{font-size:11px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;color:#0b2e40;margin-bottom:8px}
+.fa-det-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:4px 0;font-size:12.5px;border-bottom:1px dashed #e2e8f0}
+.fa-det-row:last-child{border-bottom:0}
+.fa-det-row span{color:#64748b;font-weight:600}
+.fa-det-row b{color:#0f172a;font-weight:800}
+.fa-det-tiers{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:8px}
+.fa-det-tier{border:1px solid #e2e8f0;border-radius:9px;padding:9px 10px;background:#fff}
+.fa-det-tname{font-size:11px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:.03em}
+.fa-det-tprice{font-size:16px;font-weight:900;color:#0b2e40;margin-top:2px}
+.fa-det-tmeta{font-size:11px;color:#64748b;margin-top:2px}
+
+/* Saved special ROI rules Current vs Past toggle */
+.roi-sp-list-hd{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.roi-sp-tabs{display:inline-flex;gap:4px;padding:3px;border-radius:9px;background:#e2e8f0}
+.roi-sp-tab{border:0;background:transparent;padding:5px 11px;border-radius:7px;font:inherit;font-size:12px;font-weight:700;color:#475569;cursor:pointer}
+.roi-sp-tab.on{background:#fff;color:#0b2e40;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+

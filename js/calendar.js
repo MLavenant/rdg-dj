@@ -1990,7 +1990,7 @@ function showHistList(uid){
   var list=Array.isArray(raw)?raw:Object.keys(raw).map(function(k){ return raw[k]; });
   return list.filter(function(e){ return e && e.at; });
 }
-function showHistPush(uid, field, fromVal, toVal){
+function showHistPush(uid, field, fromVal, toVal, meta){
   if(!uid || !field) return;
   var entry={
     at:new Date().toISOString(),
@@ -1999,6 +1999,8 @@ function showHistPush(uid, field, fromVal, toVal){
     from:fromVal==null||fromVal===''?'Not set':String(fromVal),
     to:toVal==null||toVal===''?'Not set':String(toVal)
   };
+  if(meta && meta.reason) entry.reason=String(meta.reason).trim();
+  if(meta && meta.note) entry.note=String(meta.note).trim();
   window.SHOW_HISTORY=window.SHOW_HISTORY||{};
   if(!window.SHOW_HISTORY[uid] || typeof window.SHOW_HISTORY[uid]!=='object' || Array.isArray(window.SHOW_HISTORY[uid])) window.SHOW_HISTORY[uid]={};
   window._showHistSeq=(window._showHistSeq||0)+1;
@@ -2017,7 +2019,7 @@ function showHistIsGuest(field){
   var f=String(field||'').toLowerCase().replace(/\s+/g,' ');
   return f==='dj'||f==='dj name'||f==='guest dj'||f==='fee'||f==='finance status'||f==='finance'||f==='dj status';
 }
-function showCalHistory(uid, ds, djName){
+function showHistMergedList(uid, ds){
   var seen={};
   var list=[];
   function add(e){
@@ -2044,14 +2046,25 @@ function showCalHistory(uid, ds, djName){
     });
   }catch(eLog){}
   list.sort(function(a,b){ return a.at<b.at?1:(a.at>b.at?-1:0); });
+  return list;
+}
+function showHistRowsHtml(uid, ds){
+  var list=showHistMergedList(uid, ds);
+  return list.map(function(e){
+    var extra='';
+    if(e.reason) extra+='<div class="acct-hist-reason">Reason: <b>'+_escHtml(e.reason)+'</b></div>';
+    if(e.note) extra+='<div class="acct-hist-note">'+_escHtml(e.note)+'</div>';
+    return '<div class="acct-hist-row"><b>'+_fmtAcctWhen(e.at)+'</b> &middot; '+_escHtml(e.by||'?')
+      +'<br><span style="color:var(--ink3)">'+_escHtml(e.field||'Change')+': </span>'
+      +'<span style="color:var(--ink4)">'+_escHtml(e.from||'Not set')+'</span> \u2192 <b>'+_escHtml(e.to||'Not set')+'</b>'+extra+'</div>';
+  }).join('') || '<div class="acct-hist-row" style="color:var(--ink3)">No edits yet. Changes made before this history are not on file.</div>';
+}
+function showCalHistory(uid, ds, djName){
+  var list=showHistMergedList(uid, ds);
   var old=document.getElementById('acctHistModal');
   if(old) old.remove();
   var last=list[0];
-  var rows=list.map(function(e){
-    return '<div class="acct-hist-row"><b>'+_fmtAcctWhen(e.at)+'</b> &middot; '+(e.by||'?')
-      +'<br><span style="color:var(--ink3)">'+_escHtml(e.field||'Change')+': </span>'
-      +'<span style="color:var(--ink4)">'+_escHtml(e.from||'Not set')+'</span> \u2192 <b>'+_escHtml(e.to||'Not set')+'</b></div>';
-  }).join('') || '<div class="acct-hist-row" style="color:var(--ink3)">No edits yet. Changes made before this history are not on file.</div>';
+  var rows=showHistRowsHtml(uid, ds);
   var modal=document.createElement('div');
   modal.id='acctHistModal';
   modal.className='acct-hist-modal';

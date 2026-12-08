@@ -829,13 +829,11 @@ function faPendingHtml(venue, year, scope, title){
     var uid=String(item.uid).replace(/"/g,'&quot;');
     var greg=faForGreg(r);
     var can=faCanDecide(r);
-    var budget=faMonthBudget(r);
-    var pct=budget>0?Math.round(item.fee/budget*1000)/10+'% of budget':'';
     var note=String(r.note||'').trim();
     h+='<tr class="fa-row-warn"><td class="fa-warn-side" title="Pending approval">!</td>'
       +'<td>'+_escHtml(typeof _bpDay==='function'?_bpDay(r.d):r.d)+'</td>'
-      +'<td><b>'+_escHtml(String(r.dj||'').trim()||'TBD')+'</b>'+(note?'<i class="fa-sub">'+_escHtml(note)+'</i>':'')+'</td>'
-      +'<td class="fa-fee"><b>'+(item.fee>0?$k(item.fee):'—')+'</b>'+(pct?'<i class="fa-sub">'+pct+'</i>':'')+'</td>'
+      +'<td><button type="button" class="fa-perf-btn" data-fa="detail" data-uid="'+uid+'" title="View audit trail, last year, target, and table minimums"><b>'+_escHtml(String(r.dj||'').trim()||'TBD')+'</b></button>'+(note?'<i class="fa-sub">'+_escHtml(note)+'</i>':'')+'</td>'
+      +'<td class="fa-fee"><b>'+(item.fee>0?$k(item.fee):'—')+'</b></td>'
       +'<td class="fa-exp">'+faExpectedHtml(r, item.fee)+'</td>'
       +'<td class="fa-prevc">'+faPrevHtml(r)+'</td>'
       +'<td class="fa-lyc">'+faLastYearHtml(venue, r)+'</td>'
@@ -1024,10 +1022,90 @@ function renderFinanceApproval(){
       return;
     }
     if(t.hasAttribute('data-month')){ faSetMonth(t.getAttribute('data-month')); return; }
+    if(t.getAttribute('data-fa')==='detail'){ faOpenDetail(t.getAttribute('data-uid')); return; }
     if(t.getAttribute('data-fa')==='ask'){ faOpenQuestion(t.getAttribute('data-uid')); return; }
     if(t.getAttribute('data-status')) faDecide(t.getAttribute('data-uid'), t.getAttribute('data-status'));
   };
   });
+}
+function faTierMinsHtml(venue, dateStr, fee, bsTarget){
+  var priced=(typeof calcTierPricesForShow==='function')?calcTierPricesForShow(venue, dateStr, fee):null;
+  var tiers=(priced&&priced.tiers&&priced.tiers.length)?priced.tiers:null;
+  if(tiers){
+    return '<div class="fa-det-tiers">'+tiers.map(function(t){
+      var price=t.suggested!=null?t.suggested:t.minimum;
+      var cnt=t.tables?t.tables.length:(t.count||0);
+      return '<div class="fa-det-tier" style="border-left:3px solid '+(t.color||'#0b2e40')+'">'
+        +'<div class="fa-det-tname">'+_escHtml(t.name||'')+'</div>'
+        +'<div class="fa-det-tprice">'+(price!=null?$k(price):'—')+'<span>/ table</span></div>'
+        +'<div class="fa-det-tmeta">'+(cnt?cnt+' tables':'')+'</div>'
+        +'</div>';
+    }).join('')+'</div>';
+  }
+  var fp=(typeof getVipFloorPlan==='function')?getVipFloorPlan(venue, dateStr):null;
+  if(fp && fp.tiers && fp.tiers.length){
+    var scale=(bsTarget>0 && fp.baseBs>0)?(bsTarget/fp.baseBs):1;
+    return '<div class="fa-det-tiers">'+fp.tiers.map(function(t){
+      var price=t.min?Math.round(t.min*scale/100)*100:null;
+      return '<div class="fa-det-tier">'
+        +'<div class="fa-det-tname">'+_escHtml(t.name||t.tier||'')+'</div>'
+        +'<div class="fa-det-tprice">'+(price!=null?$k(price):'—')+'<span>/ table</span></div>'
+        +'<div class="fa-det-tmeta">'+(t.tables?t.tables+' tables':'')+'</div>'
+        +'</div>';
+    }).join('')+'</div>';
+  }
+  return '<div class="fa-none">No floor plan table minimums available for this location/date.</div>';
+}
+function faOpenDetail(uid){
+  var show=faFindShow(uid);
+  if(!show) return;
+  var old=document.getElementById('faDetModal');
+  if(old) old.remove();
+  var venue=show.v||show.venue||'';
+  var when=faDayLong(show.d);
+  var dj=String(show.dj||'').trim()||'TBD';
+  var fee=faFee(show);
+  var tgt=(typeof showTargets==='function')?showTargets(show):{};
+  var bsT=tgt&&tgt.bs_m!=null&&isFinite(+tgt.bs_m)?+tgt.bs_m:null;
+  var roiT=tgt&&tgt.roi_t!=null&&isFinite(+tgt.roi_t)?+tgt.roi_t:(bsT&&fee>0?bsT/fee:null);
+  var py=(typeof resolvePyFields==='function')?resolvePyFields(venue, show.d):null;
+  var pyFee=py&&py.py_fee!=null&&isFinite(+py.py_fee)?+py.py_fee:null;
+  var pyBs=py&&py.py_bs_a!=null&&isFinite(+py.py_bs_a)?+py.py_bs_a:null;
+  var pyRoi=(pyFee>0&&pyBs!=null)?pyBs/pyFee:(py&&py.py_roi_a!=null?+py.py_roi_a:null);
+  var auditHtml=(typeof showHistRowsHtml==='function')?showHistRowsHtml(uid, show.d):'<div class="fa-none">No audit history.</div>';
+  var back=document.createElement('div');
+  back.id='faDetModal';
+  back.className='fa-ask-back';
+  back.innerHTML='<div class="fa-ask-card fa-det-card" role="dialog">'
+    +'<div class="fa-det-hd"><div><div class="fa-ask-kicker">Performance Details</div><h3>'+_escHtml(dj)+'</h3>'
+    +'<div class="fa-ask-show">'+_escHtml(when)+(venue?' · '+_escHtml(venue):'')+'</div></div>'
+    +'<button type="button" class="fa-ask-cancel fa-det-x">&#10005;</button></div>'
+    +'<div class="fa-det-grid">'
+      +'<div class="fa-det-box"><div class="fa-det-sec">This year target</div>'
+        +'<div class="fa-det-row"><span>DJ Fee</span><b>'+(fee>0?$k(fee):'—')+'</b></div>'
+        +'<div class="fa-det-row"><span>BS Target</span><b>'+(bsT!=null?$k(bsT):'—')+'</b></div>'
+        +'<div class="fa-det-row"><span>ROI Target</span><b>'+(roiT!=null?faRx(roiT):'—')+'</b></div>'
+      +'</div>'
+      +'<div class="fa-det-box"><div class="fa-det-sec">Last year performance</div>'
+        +(py&&(py.py_dj||pyBs!=null||pyFee!=null)
+          ?'<div class="fa-det-row"><span>Artist</span><b>'+_escHtml(String(py.py_dj||'—'))+'</b></div>'
+           +'<div class="fa-det-row"><span>Fee</span><b>'+(pyFee!=null?$k(pyFee):'—')+'</b></div>'
+           +'<div class="fa-det-row"><span>BS Actual</span><b>'+(pyBs!=null?$k(pyBs):'—')+'</b></div>'
+           +'<div class="fa-det-row"><span>ROI Actual</span><b>'+(pyRoi!=null?faRx(pyRoi):'—')+'</b></div>'
+          :'<div class="fa-none">No performance on this weekday last year.</div>')
+      +'</div>'
+    +'</div>'
+    +'<div class="fa-det-sec" style="margin-top:14px">Price per table to reach minimum</div>'
+    +faTierMinsHtml(venue, show.d, fee, bsT)
+    +'<div class="fa-det-sec" style="margin-top:16px">Audit trail</div>'
+    +'<div class="fa-chg-audit-list">'+auditHtml+'</div>'
+    +'<div class="fa-ask-row"><button type="button" class="fa-ask-send fa-det-close">Close</button></div>'
+    +'</div>';
+  document.body.appendChild(back);
+  function close(){ if(back.parentNode) back.remove(); }
+  back.addEventListener('click', function(ev){ if(ev.target===back) close(); });
+  back.querySelector('.fa-det-x').onclick=close;
+  back.querySelector('.fa-det-close').onclick=close;
 }
 function faArtisticEmails(){
   var people=(typeof signInPeople==='function')?signInPeople():[];

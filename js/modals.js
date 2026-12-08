@@ -12,6 +12,63 @@ function _wireShowModalEnter(){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', _wireShowModalEnter);
 else _wireShowModalEnter();
+var _editOrigDj='';
+var _editOrigFee=null;
+
+function _resetChangeReasonUi(){
+  var box=document.getElementById('fldChangeReasonBox');
+  if(box) box.style.display='none';
+  var err=document.getElementById('fldChangeReasonErr');
+  if(err) err.textContent='';
+  var noteEl=document.getElementById('fldChangeNote');
+  if(noteEl) noteEl.value='';
+  document.querySelectorAll('input[name="fldChangeReason"]').forEach(function(r){ r.checked=false; });
+}
+function _getSelectedChangeReason(){
+  var el=document.querySelector('input[name="fldChangeReason"]:checked');
+  return el?String(el.value||'').trim():'';
+}
+function _modalHasIdentityChange(){
+  if(window._schedModalAdd || _editIdx<0) return false;
+  var f=getFields();
+  var curDj=fixKnownAccents((f.dj.value||'').trim());
+  var curFee=parseFeeInput(f.fee.value);
+  var djChanged=(_editOrigDj!==curDj);
+  var feeChanged=(_editOrigFee==null)!==(curFee==null) || (_editOrigFee!=null && curFee!=null && Math.round(+_editOrigFee)!==Math.round(+curFee));
+  return djChanged || feeChanged;
+}
+function _updateChangeReasonVisibility(){
+  var box=document.getElementById('fldChangeReasonBox');
+  if(!box) return;
+  var show=_modalHasIdentityChange();
+  box.style.display=show?'block':'none';
+  if(!show){
+    var err=document.getElementById('fldChangeReasonErr');
+    if(err) err.textContent='';
+  }
+}
+function _renderModalShowAudit(uid, ds){
+  var box=document.getElementById('fldShowAudit');
+  if(!box) return;
+  if(!uid || window._schedModalAdd){ box.innerHTML=''; box.style.display='none'; return; }
+  var rows=(typeof showHistRowsHtml==='function')?showHistRowsHtml(uid, ds):'';
+  box.innerHTML='<div class="dj-sugg-sec-hd">Audit history</div><div class="fa-chg-audit-list">'+rows+'</div>';
+  box.style.display='block';
+}
+function _wireChangeReasonInputs(){
+  var dj=document.getElementById('fldDJ'), fee=document.getElementById('fldFee');
+  if(dj && !dj._chgWired){ dj._chgWired=true; dj.addEventListener('input', _updateChangeReasonVisibility); dj.addEventListener('change', _updateChangeReasonVisibility); }
+  if(fee && !fee._chgWired){ fee._chgWired=true; fee.addEventListener('input', _updateChangeReasonVisibility); fee.addEventListener('change', _updateChangeReasonVisibility); }
+  var opts=document.getElementById('fldChangeReasonOpts');
+  if(opts && !opts._chgWired){
+    opts._chgWired=true;
+    opts.addEventListener('change', function(){
+      var err=document.getElementById('fldChangeReasonErr');
+      if(err) err.textContent='';
+    });
+  }
+}
+
 function openAddModal(ds){
   if(typeof window._schedCanEdit==='function' && !window._schedCanEdit()){
     try{ alert('Add Show blocked — live schedule is not synced yet. Wait for sync, then retry.'); }catch(e){}
@@ -19,6 +76,8 @@ function openAddModal(ds){
   }
   _editIdx=-1;
   _editUid='';
+  _editOrigDj='';
+  _editOrigFee=null;
   window._schedModalAdd=true;
   var f=getFields();
   f.venue.value=curV;
@@ -30,6 +89,9 @@ function openAddModal(ds){
   f.date.value=defaultDate;
   f.dj.value=''; f.fee.value=''; f.ev.value=''; if(f.tbd) f.tbd.checked=false; f.note.value='';
   f.bsm.value=''; f.bsa.value=''; f.roit.value=''; f.roia.value='';
+  _resetChangeReasonUi();
+  _renderModalShowAudit('', '');
+  _wireChangeReasonInputs();
   document.getElementById('modalTitle').textContent='Add Show';
   document.getElementById('btnDelete').style.display='none';
   checkDjSuggestion();
@@ -62,11 +124,17 @@ function openEditModal(idx, uid){
   f.venue.value=r.v||r.venue||''; f.date.value=r.d||'';
   f.dj.value=r.dj||'';
   f.fee.value=(r.fee!=null&&r.fee!=='')?r.fee:((r.cost!=null&&r.cost!=='')?r.cost:'');
+  _editOrigDj=fixKnownAccents((r.dj||'').trim());
+  var rawOrigFee=(r.fee!=null&&r.fee!=='')?r.fee:((r.cost!=null&&r.cost!=='')?r.cost:null);
+  _editOrigFee=rawOrigFee!=null&&rawOrigFee!==''&&isFinite(+rawOrigFee)?+rawOrigFee:null;
   f.bsm.value=(r.bs_m!=null&&r.bs_m!=='')?r.bs_m:'';
   f.bsa.value=(r.bs_a!=null&&r.bs_a!=='')?r.bs_a:'';
   f.roit.value=(r.roi_t!=null&&r.roi_t!=='')?r.roi_t:'';
   f.roia.value=(r.roi_a!=null&&r.roi_a!=='')?r.roi_a:'';
   f.ev.value=r.ev||''; if(f.tbd) if(f.tbd) f.tbd.checked=!!r.tbd; f.note.value=r.note||'';
+  _resetChangeReasonUi();
+  _renderModalShowAudit(_editUid, r.d||'');
+  _wireChangeReasonInputs();
   document.getElementById('modalTitle').textContent='Edit Show';
   document.getElementById('btnDelete').style.display='';
   checkDjSuggestion();
@@ -260,15 +328,13 @@ function _checkDjSuggestionNow(){
   }
 
   var artistHtml=_modalArtistBlock(proj, venue, dateStr);
-  var budgetHtml=_modalBudgetBlock(venue, dateStr, feeToAdd);
   var salesHtml=_modalSalesBlock(venue, dateStr, feeToAdd, name);
-  var engineHtml=_modalBookingEngineBlock(venue, dateStr, feeToAdd, name);
 
-  var html=artistHtml+budgetHtml+salesHtml+engineHtml;
+  var html=artistHtml+salesHtml;
   if(!html){ box.innerHTML=''; box.style.display='none'; return; }
   box.style.display='block';
   box.innerHTML=html;
-  box.classList.toggle('dj-sugg-wide', !!(budgetHtml||salesHtml||engineHtml));
+  box.classList.toggle('dj-sugg-wide', !!salesHtml);
 }
 
 function buildBookingApprovalCase(){
@@ -511,7 +577,7 @@ function updateFeeTargetsPreview(){
   roiEl.textContent = tgt.roi_t!=null ? (Number(tgt.roi_t).toFixed(1)+'x') : '\u2014';
   if(f.bsm) f.bsm.value = tgt.bs_m!=null ? tgt.bs_m : '';
   if(f.roit) f.roit.value = tgt.roi_t!=null ? tgt.roi_t : '';
-  if(!document.body.classList.contains('mobile-mode')) renderVipMinimumGuidance(venue,tgt.bs_m,vipEl);
+  if(vipEl) vipEl.style.display='none';
 }
 function renderVipMinimumGuidance(venue,bsTarget,box){
   if(!box) return;
@@ -1328,17 +1394,31 @@ function saveEvent(){
   if(_editUid && !rec._uid) rec._uid=_editUid;
   ensureShowUid(rec);
   rec._writeKind='modal';
-  try{ if(typeof inboxNotify==='function') inboxNotify(before&&before.note, rec.note, {kind:'Guest DJ note', view:'calendar', venue:v, date:d, dj:dj}); }catch(eInbox){}
   var prevFee=before?(before.fee!=null?before.fee:before.cost):null;
   var nextFee=rec.fee;
   var feeChanged=(prevFee==null||prevFee==='')!==(nextFee==null||nextFee==='') || (prevFee!=null && nextFee!=null && Math.round(+prevFee)!==Math.round(+nextFee));
-  /* Was this night Finance Approved and DJ-status Confirmed before the edit? Then Jessica is told who changed what. */
-  var lockedBefore=false;
-  try{ lockedBefore=!!(before && typeof faFinanceStatus==='function' && typeof faRawDjStatus==='function' && faFinanceStatus(before)==='Finance Approved' && faRawDjStatus(before)==='Confirmed'); }catch(eLk){}
-  window._showHistFeePending=feeChanged?{locked:lockedBefore, venue:v, date:d, dj:dj, uid:rec._uid, from:(typeof showHistMoney==='function'?showHistMoney(prevFee):String(prevFee==null?'Not set':prevFee)), to:(typeof showHistMoney==='function'?showHistMoney(nextFee):String(nextFee==null?'Not set':nextFee))}:null;
   var prevDj=before?String(before.dj||'').trim():'';
   var nextDj=String(rec.dj||'').trim();
-  window._showHistDjPending=(before && prevDj!==nextDj)?{locked:lockedBefore, venue:v, date:d, dj:nextDj||prevDj, uid:rec._uid, from:prevDj||'Not set', to:nextDj||'Not set'}:null;
+  var djChanged=!!(before && prevDj!==nextDj);
+  var changeReason='', changeNote='';
+  if(before && (feeChanged || djChanged)){
+    changeReason=_getSelectedChangeReason();
+    changeNote=String((document.getElementById('fldChangeNote')||{}).value||'').trim();
+    if(!changeReason){
+      _updateChangeReasonVisibility();
+      var rErr=document.getElementById('fldChangeReasonErr');
+      if(rErr) rErr.textContent='Please select a reason before saving.';
+      var rBox=document.getElementById('fldChangeReasonBox');
+      if(rBox){ try{ rBox.scrollIntoView({behavior:'smooth', block:'center'}); }catch(eSc){} }
+      return;
+    }
+  }
+  try{ if(typeof inboxNotify==='function') inboxNotify(before&&before.note, rec.note, {kind:'Guest DJ note', view:'calendar', venue:v, date:d, dj:dj}); }catch(eInbox){}
+  /* Was this night Finance Approved and DJ-status Confirmed before the edit? Then Owners and Jessica are told who changed what, with reason + notes. */
+  var lockedBefore=false;
+  try{ lockedBefore=!!(before && typeof faFinanceStatus==='function' && typeof faRawDjStatus==='function' && faFinanceStatus(before)==='Finance Approved' && faRawDjStatus(before)==='Confirmed'); }catch(eLk){}
+  window._showHistFeePending=feeChanged?{locked:lockedBefore, reason:changeReason, note:changeNote, venue:v, date:d, dj:dj, uid:rec._uid, from:(typeof showHistMoney==='function'?showHistMoney(prevFee):String(prevFee==null?'Not set':prevFee)), to:(typeof showHistMoney==='function'?showHistMoney(nextFee):String(nextFee==null?'Not set':nextFee))}:null;
+  window._showHistDjPending=djChanged?{locked:lockedBefore, reason:changeReason, note:changeNote, venue:v, date:d, dj:nextDj||prevDj, uid:rec._uid, from:prevDj||'Not set', to:nextDj||'Not set'}:null;
   /* Normalize undefined → null so Firebase writes and in-memory state stay clean. */
   Object.keys(rec).forEach(function(k){ if(rec[k]===undefined) rec[k]=null; });
   if(_editIdx>=0){
@@ -1375,13 +1455,13 @@ function saveEvent(){
       onDone: function(err){
         if(!err){
           if(window._showHistFeePending && window._showHistFeePending.uid===saveUid && typeof showHistPush==='function'){
-            showHistPush(saveUid, 'Fee', window._showHistFeePending.from, window._showHistFeePending.to);
-            try{ if(window._showHistFeePending.locked && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'Fee', from:window._showHistFeePending.from, to:window._showHistFeePending.to, venue:window._showHistFeePending.venue, date:window._showHistFeePending.date, dj:window._showHistFeePending.dj}); }catch(eFl){}
+            showHistPush(saveUid, 'Fee', window._showHistFeePending.from, window._showHistFeePending.to, {reason:window._showHistFeePending.reason, note:window._showHistFeePending.note});
+            try{ if(window._showHistFeePending.locked && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'Fee', from:window._showHistFeePending.from, to:window._showHistFeePending.to, reason:window._showHistFeePending.reason, note:window._showHistFeePending.note, venue:window._showHistFeePending.venue, date:window._showHistFeePending.date, dj:window._showHistFeePending.dj}); }catch(eFl){}
             window._showHistFeePending=null;
           }
           if(window._showHistDjPending && window._showHistDjPending.uid===saveUid && typeof showHistPush==='function'){
-            showHistPush(saveUid, 'DJ', window._showHistDjPending.from, window._showHistDjPending.to);
-            try{ if(window._showHistDjPending.locked && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'DJ name', from:window._showHistDjPending.from, to:window._showHistDjPending.to, venue:window._showHistDjPending.venue, date:window._showHistDjPending.date, dj:window._showHistDjPending.dj}); }catch(eFl2){}
+            showHistPush(saveUid, 'DJ', window._showHistDjPending.from, window._showHistDjPending.to, {reason:window._showHistDjPending.reason, note:window._showHistDjPending.note});
+            try{ if(window._showHistDjPending.locked && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'DJ name', from:window._showHistDjPending.from, to:window._showHistDjPending.to, reason:window._showHistDjPending.reason, note:window._showHistDjPending.note, venue:window._showHistDjPending.venue, date:window._showHistDjPending.date, dj:window._showHistDjPending.dj}); }catch(eFl2){}
             window._showHistDjPending=null;
           }
           setTimeout(function(){

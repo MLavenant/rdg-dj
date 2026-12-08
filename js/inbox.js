@@ -77,24 +77,44 @@ function inboxNotify(prevText, nextText, ctx){
 }
 
 /* A name or fee changed on a night that was already Finance Approved and DJ-status Confirmed.
-   Jessica gets a message with who changed it and when. ch: {field:'DJ name'|'Fee', from, to, venue, date, dj} */
+   Jessica AND all Owners get a message with who changed it, when, the reason, and any notes. */
 var INBOX_APPROVED_CHANGE_TO='jessica@rivieradininggroup.com';
 function inboxFlagApprovedChange(ch){
   try{
     if(!window._fbDb || !ch) return;
-    var me=inboxMyEmail();
-    if(me && String(me).toLowerCase()===INBOX_APPROVED_CHANGE_TO) return;
+    var me=String(inboxMyEmail()||'').toLowerCase();
     var who=inboxAuthorName();
+    var recipients={}, list=[];
+    function addRec(email){
+      email=String(email||'').trim().toLowerCase();
+      if(!email || recipients[email]) return;
+      recipients[email]=1;
+      list.push(email);
+    }
+    addRec(INBOX_APPROVED_CHANGE_TO);
+    if(typeof signInPeople==='function'){
+      signInPeople().forEach(function(p){
+        if(!p||!p.email) return;
+        var role=(typeof signInRole==='function')?signInRole(p.email):p.role;
+        if(role==='owner') addRec(p.email);
+      });
+    }
+    var detail=(ch.field||'Change')+': '+String(ch.from||'Not set')+' \u2192 '+String(ch.to||'Not set');
+    if(ch.reason) detail+=' | Reason: '+String(ch.reason).trim();
+    if(ch.note) detail+=' | Note: '+String(ch.note).trim();
+    detail+='. This night was Finance Approved and Confirmed. Changed '+new Date().toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'.';
     var rec={
       fromName:who, fromEmail:me||'', at:new Date().toISOString(),
       kind:'Approved show changed', alert:true, field:ch.field||'',
+      reason:ch.reason?String(ch.reason).trim():'', note:ch.note?String(ch.note).trim():'',
       view:'calendar', venue:ch.venue||'', date:ch.date||'', dj:ch.dj||'',
       from:String(ch.from==null?'':ch.from), to:String(ch.to==null?'':ch.to),
-      text:(ch.field||'Change')+': '+String(ch.from||'Not set')+' \u2192 '+String(ch.to||'Not set')
-        +'. This night was Finance Approved and Confirmed. Changed '+new Date().toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'.',
-      read:false
+      text:detail, read:false
     };
-    window._fbDb.ref('rdg/inbox/'+inboxKeyFor(INBOX_APPROVED_CHANGE_TO)).push(rec);
+    list.forEach(function(email){
+      if(me && email===me) return;
+      window._fbDb.ref('rdg/inbox/'+inboxKeyFor(email)).push(rec);
+    });
   }catch(e){}
 }
 window.inboxFlagApprovedChange=inboxFlagApprovedChange;
