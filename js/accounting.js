@@ -16,6 +16,9 @@ function renderAccounting(){
   if(liveToday && typeof TODAY!=='undefined' && liveToday!==TODAY && typeof recalcSchedStatuses==='function') recalcSchedStatuses();
   else if(liveToday && typeof TODAY!=='undefined') TODAY=liveToday;
   var yr=curYr, mo=acctM;
+  var _acctCtx=(curAcctV||'')+'|'+yr+'|'+mo;
+  if(window._acctLastCtx && window._acctLastCtx!==_acctCtx){ _acctStatusFilter=null; }
+  window._acctLastCtx=_acctCtx;
   var mm=(mo+1<10?'0':'')+(mo+1);
   var fiscalDates=datesInFiscalPeriod(yr, mo);
   var days=fiscalDates.length;

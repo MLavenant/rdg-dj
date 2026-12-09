@@ -1141,7 +1141,7 @@ body.mobile-mode .bsl-day-grid,body.mobile-mode .bsl-venue-grid,body.mobile-mode
 #view-accounting:not(.acct-others-mode) #acctBody{overflow-x:auto!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch}
 #view-accounting:not(.acct-others-mode) .acct-tbl tbody tr{height:var(--acct-guest-row-h,auto)}
 #view-accounting:not(.acct-others-mode) .acct-doc-drop{min-height:0;height:100%;padding:3px}
-#view-accounting:not(.acct-others-mode) .acct-note-inp{min-height:0;height:100%;max-height:calc(var(--acct-guest-row-h, 48px) - 8px)}
+#view-accounting:not(.acct-others-mode) .acct-note-inp{min-height:54px;height:auto;max-height:none;font-size:11px;line-height:1.35}
 #view-accounting:not(.acct-others-mode) .acct-doc-cell,
 #view-accounting:not(.acct-others-mode) .acct-note-cell{padding:3px 4px!important}
 #view-accounting .acct-tbl td.acct-status-cell,
@@ -1161,7 +1161,7 @@ body.mobile-mode .bsl-day-grid,body.mobile-mode .bsl-venue-grid,body.mobile-mode
 #view-accounting:not(.acct-others-mode) .acct-doc-cell{padding:0!important;position:relative}
 /* Drop zones size to their content so no PDF chip is ever clipped. The row grows with up to 5 files. */
 /* Invoice and Contract boxes always match: both fill the full cell height (no gap between dates). */
-#view-accounting:not(.acct-others-mode) .acct-doc-cell{min-width:210px;width:50%;height:1px;vertical-align:top!important;padding:0!important;border-bottom:0!important}
+#view-accounting:not(.acct-others-mode) .acct-doc-cell{min-width:155px;width:18%;height:1px;vertical-align:top!important;padding:0!important;border-bottom:0!important}
 #view-accounting:not(.acct-others-mode) .acct-doc-drop{position:relative;inset:auto;height:100%;min-height:calc(var(--acct-guest-row-h, 48px) - 1px);overflow:visible;border-radius:0;box-sizing:border-box;justify-content:center;margin:0}
 #view-accounting:not(.acct-others-mode) .acct-doc-hint{align-self:center;flex-wrap:wrap;width:max-content;max-width:calc(100% - 10px);border:1.5px solid #0b2e40;border-radius:999px;padding:4px 12px;background:#fff;cursor:pointer}
 #view-accounting:not(.acct-others-mode) .acct-doc-chip{align-items:flex-start}
@@ -1196,15 +1196,16 @@ body.mobile-mode .bsl-day-grid,body.mobile-mode .bsl-venue-grid,body.mobile-mode
 #view-accounting:not(.acct-others-mode) .acct-tbl td.acct-status-cell,
 #view-accounting:not(.acct-others-mode) .acct-tbl td.acct-fin-cell,
 #view-accounting:not(.acct-others-mode) .acct-tbl td.acct-ap-cell{padding-top:3px!important}
-#view-accounting:not(.acct-others-mode) .acct-lock,
-#view-accounting:not(.acct-others-mode) .acct-ap-cell .acct-status-sel{height:22px}
+#view-accounting:not(.acct-others-mode) .acct-ap-cell{min-width:170px;width:14%}
+#view-accounting:not(.acct-others-mode) .acct-lock{height:22px}
+#view-accounting:not(.acct-others-mode) .acct-ap-cell .acct-status-sel{height:26px;max-width:none;width:100%;font-size:10.5px;padding:3px 6px}
 .acct-agency-hd{min-width:88px;max-width:110px;width:96px;text-align:center!important}
 .acct-agency-cell{min-width:88px;max-width:120px;vertical-align:middle!important;padding:3px 4px!important}
 .acct-agency-inp{width:100%;box-sizing:border-box;font-size:10px;font-weight:600;font-family:inherit;padding:4px 5px;border:0.5px solid var(--rule);border-radius:6px;background:#fff;color:var(--ink);outline:none}
 .acct-agency-inp:focus{border-color:var(--blue);box-shadow:0 0 0 2px rgba(0,113,227,.12)}
-.acct-note-hd{min-width:140px;text-align:center!important}
-.acct-note-cell{min-width:140px;max-width:220px;vertical-align:top!important;padding:4px 5px!important}
-.acct-note-inp{width:100%;min-height:42px;box-sizing:border-box;resize:vertical;font-size:10px;font-family:inherit;line-height:1.3;padding:5px 6px;border:0.5px solid var(--rule);border-radius:6px;background:var(--card);color:var(--ink);outline:none}
+.acct-note-hd{min-width:240px;text-align:center!important}
+.acct-note-cell{min-width:240px;max-width:none;width:24%;vertical-align:top!important;padding:4px 6px!important}
+.acct-note-inp{width:100%;min-height:54px;box-sizing:border-box;resize:vertical;font-size:11px;font-family:inherit;line-height:1.35;padding:6px 8px;border:0.5px solid var(--rule);border-radius:6px;background:var(--card);color:var(--ink);outline:none}
 .acct-note-inp:focus{border-color:var(--blue);box-shadow:0 0 0 2px rgba(0,113,227,.12)}
 .acct-tbl .acct-fin-cell{min-width:118px}
 .acct-tbl .acct-fin-na{text-align:center;color:#94a3b8}
