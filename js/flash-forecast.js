@@ -516,16 +516,7 @@ function flashPdfTargets(){
       var page=child.querySelector('.bp-page');
       if(page) out.push({kind:'deck', el:page});
     }else if(child.classList.contains('vip-print-page')){
-      var blocks=child.querySelectorAll('.vip-venue-block');
-      if(blocks && blocks.length){
-        var title=child.querySelector('.vip-stack-title');
-        if(title) out.push({kind:'flowTitle', el:title, sectionStart:true});
-        Array.prototype.forEach.call(blocks, function(blk, idx){
-          out.push({kind:'flowBlock', el:blk, sectionStart:(!title && idx===0), afterTitle:(!!title && idx===0)});
-        });
-      }else{
-        out.push({kind:'flow', el:child});
-      }
+      out.push({kind:'flow', el:child});
     }
   });
   return out;
@@ -581,13 +572,7 @@ function flashCaptureCanvases(){
   targets.forEach(function(t){
     chain=chain.then(function(){
       var job=t.kind==='deck'?flashCaptureDeck(t.el):(typeof _captureDomToCanvas==='function'?_captureDomToCanvas(t.el, width, {scale:1.35}):Promise.reject(new Error('PDF capture missing')));
-      return job.then(function(c){
-        if(t.kind==='flowBlock') c._flashFlowBlock=true;
-        if(t.kind==='flowTitle') c._flashFlowTitle=true;
-        if(t.sectionStart) c._flashSectionStart=true;
-        if(t.afterTitle) c._flashAfterTitle=true;
-        canvases.push(c);
-      });
+      return job.then(function(c){ canvases.push(c); });
     });
   });
   return chain.then(function(){ return canvases; });
@@ -612,39 +597,11 @@ function flashPdfFromCanvases(canvases, filename, asBlob, jpegQuality){
   var quality=jpegQuality||0.98;
   var pdf=new window.jspdf.jsPDF({unit:'in',format:'letter',orientation:'landscape',compress:true});
   var first=true;
-  var curY=null;
-  var margin=0.28;
-  function newPage(){
-    if(!first) pdf.addPage('letter','landscape');
-    first=false;
-    curY=margin;
-  }
   function place(canvas, fitOne){
     if(!canvas || flashCanvasMostlyBlank(canvas)) return;
-    var pw=pdf.internal.pageSize.getWidth(), ph=pdf.internal.pageSize.getHeight();
+    var pw=pdf.internal.pageSize.getWidth(), ph=pdf.internal.pageSize.getHeight(), margin=0.28;
     var usableW=pw-margin*2, usableH=ph-margin*2;
     var scaleW=usableW/canvas.width;
-    if(canvas._flashFlowTitle || canvas._flashFlowBlock){
-      var h=canvas.height*scaleW;
-      var gap=canvas._flashFlowTitle?0.10:0.16;
-      if(canvas._flashSectionStart || curY===null || (canvas._flashFlowBlock && !canvas._flashAfterTitle)){
-        newPage();
-      }else if(curY + h > margin + usableH){
-        newPage();
-      }
-      var scale=scaleW;
-      var availH = (margin + usableH) - curY;
-      if(h > availH){
-        /* Single location taller than remaining page height: scale to fit cleanly so it is never cropped. */
-        scale=Math.min(scaleW, availH/canvas.height);
-        h=canvas.height*scale;
-      }
-      var w=canvas.width*scale;
-      pdf.addImage(canvas.toDataURL('image/jpeg',quality),'JPEG',margin+(usableW-w)/2, curY, w, h, undefined, 'FAST');
-      curY += h + gap;
-      return;
-    }
-    curY=null;
     var scale=fitOne?Math.min(scaleW, usableH/canvas.height):scaleW;
     if(fitOne || canvas.height*scale<=usableH+0.5){
       if(!first) pdf.addPage('letter','landscape');
@@ -915,12 +872,12 @@ function renderVIP(venueIdx){
   h += '<div class="flash-slide">'+_bpCoverHtml('Last Week', weekOf+' \u00b7 All locations', '')+'</div>';
   h += '<div class="flash-slide">'+flashWeekCardPage(venues, range)+'</div>';
 
-  h += '<div class="vip-print-page vip-print-page2 flash-break">';
-  h += _vipSectionTitle('PERFORMANCE SUMMARY', weekOf+' \u00b7 All locations');
-  venues.forEach(function(d){
+  venues.forEach(function(d, idx){
+    h += '<div class="vip-print-page vip-print-page2 flash-break">';
+    if(idx===0) h += _vipSectionTitle('PERFORMANCE SUMMARY', weekOf+' \u00b7 All locations');
     h += _vipRenderPerfSummary(d);
+    h += '</div>';
   });
-  h += '</div>';
 
   var bcTierSlide = flashBcTierChartSlide(venues, range);
   if(bcTierSlide) h += '<div class="flash-slide" id="flashBcTierGraphHost">'+bcTierSlide+'</div>';
@@ -941,12 +898,12 @@ function renderVIP(venueIdx){
 
   h += '<div class="flash-slide">'+_bpCoverHtml('Appendix', 'Tier breakdown \u00b7 This week \u00b7 All locations', '')+'</div>';
 
-  h += '<div class="vip-print-page vip-print-app flash-break">';
-  h += _vipSectionTitle('TIER BREAKDOWN', 'This week \u00b7 All locations');
-  venues.forEach(function(d){
+  venues.forEach(function(d, idx){
+    h += '<div class="vip-print-page vip-print-app flash-break">';
+    if(idx===0) h += _vipSectionTitle('TIER BREAKDOWN', 'This week \u00b7 All locations');
     h += _vipRenderTierBreakdown(d, rangeWkKey);
+    h += '</div>';
   });
-  h += '</div>';
 
   document.getElementById('vipBody').innerHTML = h;
   flashFitSlides();
