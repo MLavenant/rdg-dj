@@ -1483,6 +1483,7 @@ function saveEvent(){
           if(window._showHistDjPending && window._showHistDjPending.uid===saveUid && typeof showHistPush==='function'){
             showHistPush(saveUid, 'DJ', window._showHistDjPending.from, window._showHistDjPending.to, {reason:window._showHistDjPending.reason, note:window._showHistDjPending.note});
             try{ if((window._showHistDjPending.locked || window._showHistDjPending.past) && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'DJ name', locked:!!window._showHistDjPending.locked, past:!!window._showHistDjPending.past, from:window._showHistDjPending.from, to:window._showHistDjPending.to, reason:window._showHistDjPending.reason, note:window._showHistDjPending.note, venue:window._showHistDjPending.venue, date:window._showHistDjPending.date, dj:window._showHistDjPending.dj}); }catch(eFl2){}
+            try{ if(!window._showHistDjPending.past && typeof inboxFlagFutureNameChange==='function') inboxFlagFutureNameChange({from:window._showHistDjPending.from, to:window._showHistDjPending.to, reason:window._showHistDjPending.reason, note:window._showHistDjPending.note, venue:window._showHistDjPending.venue, date:window._showHistDjPending.date, dj:window._showHistDjPending.dj}); }catch(eFl3){}
             window._showHistDjPending=null;
           }
           setTimeout(function(){

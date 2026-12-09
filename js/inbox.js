@@ -146,6 +146,27 @@ function inboxFlagSpecialPerfChange(ch){
   }catch(e){}
 }
 window.inboxFlagSpecialPerfChange=inboxFlagSpecialPerfChange;
+function inboxFlagFutureNameChange(ch){
+  try{
+    if(!window._fbDb || !ch) return;
+    var me=String(inboxMyEmail()||'').toLowerCase();
+    var who=inboxAuthorName();
+    var detail='Future performance DJ Name changed ('+String(ch.from||'Not set')+' \u2192 '+String(ch.to||'Not set')+') on '+(ch.date||'')
+      +(ch.venue?' at '+ch.venue:'')+'.';
+    if(ch.reason) detail+=' Reason: '+String(ch.reason).trim()+'.';
+    if(ch.note) detail+=' Note: '+String(ch.note).trim()+'.';
+    var rec={
+      fromName:who, fromEmail:me||'', at:new Date().toISOString(),
+      kind:'Modifications', alert:true, field:'DJ name',
+      reason:ch.reason?String(ch.reason).trim():'', note:ch.note?String(ch.note).trim():'',
+      view:'calendar', venue:ch.venue||'', date:ch.date||'', dj:ch.dj||String(ch.to||''),
+      from:String(ch.from==null?'':ch.from), to:String(ch.to==null?'':ch.to),
+      text:detail, read:false
+    };
+    window._fbDb.ref('rdg/inbox/'+inboxKeyFor(INBOX_SPECIAL_PERF_TO)).push(rec);
+  }catch(e){}
+}
+window.inboxFlagFutureNameChange=inboxFlagFutureNameChange;
 function inboxUnreadCount(){
   var n=0; _inboxItems.forEach(function(m){ if(!m.read) n++; }); return n;
 }
@@ -258,9 +279,30 @@ function inboxCategory(m){
   if(!k || /^note$/i.test(k)) return 'Other notes';
   return k;
 }
-function inboxCategoryGroups(){
+var _inboxLoc='all';
+var INBOX_LOC_ORDER=['MILA Lounge','Casa Neos Lounge','Casa Neos Beach Club','General'];
+function inboxLocationOf(m){
+  var v=String((m&&m.venue)||'').trim();
+  return v||'General';
+}
+function inboxLocationGroups(items){
   var map={}, groups=[];
-  _inboxItems.forEach(function(m){
+  (items||[]).forEach(function(m){
+    var loc=inboxLocationOf(m);
+    if(!map[loc]){ map[loc]={name:loc, items:[], unread:0}; groups.push(map[loc]); }
+    map[loc].items.push(m);
+    if(!m.read) map[loc].unread++;
+  });
+  groups.sort(function(a,b){
+    var ia=INBOX_LOC_ORDER.indexOf(a.name), ib=INBOX_LOC_ORDER.indexOf(b.name);
+    if(ia<0) ia=99; if(ib<0) ib=99;
+    return ia-ib || (a.name<b.name?-1:1);
+  });
+  return groups;
+}
+function inboxCategoryGroups(items){
+  var map={}, groups=[];
+  (items||_inboxItems).forEach(function(m){
     var c=inboxCategory(m);
     if(!map[c]){ map[c]={name:c, items:[], unread:0}; groups.push(map[c]); }
     map[c].items.push(m);
@@ -274,26 +316,49 @@ function inboxCategoryGroups(){
   return groups;
 }
 function inboxCategoriesHtml(){
-  var groups=inboxCategoryGroups();
-  if(_inboxCat!=='all' && !groups.some(function(g){ return g.name===_inboxCat; })) _inboxCat='all';
-  var h='<div class="ib-cats">';
-  h+='<button type="button" class="ib-cat'+(_inboxCat==='all'?' on':'')+'" data-act="cat" data-cat="all">All <span>'+_inboxItems.length+'</span></button>';
-  groups.forEach(function(g){
+  var locGroups=inboxLocationGroups(_inboxItems);
+  if(_inboxLoc!=='all' && !locGroups.some(function(g){ return g.name===_inboxLoc; })) _inboxLoc='all';
+  var h='<div class="ib-locs">';
+  h+='<button type="button" class="ib-cat'+(_inboxLoc==='all'?' on':'')+'" data-act="loc" data-loc="all">All locations <span>'+_inboxItems.length+'</span></button>';
+  locGroups.forEach(function(lg){
+    h+='<button type="button" class="ib-cat'+(_inboxLoc===lg.name?' on':'')+'" data-act="loc" data-loc="'+_escHtml(lg.name)+'">'+_escHtml(lg.name)
+      +' <span>'+lg.items.length+'</span>'+(lg.unread?'<i class="ib-cat-dot" title="'+lg.unread+' unread"></i>':'')+'</button>';
+  });
+  h+='</div>';
+
+  var scoped=_inboxLoc==='all'?_inboxItems:_inboxItems.filter(function(m){ return inboxLocationOf(m)===_inboxLoc; });
+  var allCatGroups=inboxCategoryGroups(scoped);
+  if(_inboxCat!=='all' && !allCatGroups.some(function(g){ return g.name===_inboxCat; })) _inboxCat='all';
+  h+='<div class="ib-cats">';
+  h+='<button type="button" class="ib-cat'+(_inboxCat==='all'?' on':'')+'" data-act="cat" data-cat="all">All types <span>'+scoped.length+'</span></button>';
+  allCatGroups.forEach(function(g){
     h+='<button type="button" class="ib-cat'+(_inboxCat===g.name?' on':'')+'" data-act="cat" data-cat="'+_escHtml(g.name)+'">'+_escHtml(g.name)
       +' <span>'+g.items.length+'</span>'+(g.unread?'<i class="ib-cat-dot" title="'+g.unread+' unread"></i>':'')+'</button>';
   });
   h+='</div>';
-  groups.forEach(function(g){
-    if(_inboxCat!=='all' && _inboxCat!==g.name) return;
-    var folded=!!_inboxFold[g.name];
-    h+='<div class="ib-group">'
-      +'<div class="ib-group-hd"><button type="button" class="ib-fold" data-act="fold" data-cat="'+_escHtml(g.name)+'" aria-expanded="'+(folded?'false':'true')+'">'
-        +'<span class="ib-caret">'+(folded?'&#9656;':'&#9662;')+'</span><b>'+_escHtml(g.name)+'</b>'
-        +'<span class="ib-hint">'+g.items.length+' message'+(g.items.length===1?'':'s')+(g.unread?' &middot; <em class="ib-unread-n">'+g.unread+' unread</em>':'')+'</span></button>'
-        +(g.unread?'<button type="button" class="ib-markall ib-markcat" data-act="catread" data-cat="'+_escHtml(g.name)+'">Mark read</button>':'')
-      +'</div>'
-      +(folded?'':'<div class="ib-list">'+g.items.map(inboxItemHtml).join('')+'</div>')
-    +'</div>';
+
+  var shownLocs=_inboxLoc==='all'?locGroups:locGroups.filter(function(lg){ return lg.name===_inboxLoc; });
+  shownLocs.forEach(function(lg){
+    var locItems=_inboxCat==='all'?lg.items:lg.items.filter(function(m){ return inboxCategory(m)===_inboxCat; });
+    if(!locItems.length) return;
+    var locUnread=locItems.filter(function(m){ return !m.read; }).length;
+    h+='<div class="ib-loc-sec">'
+      +'<div class="ib-loc-hd"><b>'+_escHtml(lg.name)+'</b>'
+      +'<span class="ib-hint">'+locItems.length+' message'+(locItems.length===1?'':'s')+(locUnread?' &middot; <em class="ib-unread-n">'+locUnread+' unread</em>':'')+'</span></div>';
+    var groups=inboxCategoryGroups(locItems);
+    groups.forEach(function(g){
+      var fkey=lg.name+'::'+g.name;
+      var folded=!!_inboxFold[fkey];
+      h+='<div class="ib-group">'
+        +'<div class="ib-group-hd"><button type="button" class="ib-fold" data-act="fold" data-cat="'+_escHtml(fkey)+'" aria-expanded="'+(folded?'false':'true')+'">'
+          +'<span class="ib-caret">'+(folded?'&#9656;':'&#9662;')+'</span><b>'+_escHtml(g.name)+'</b>'
+          +'<span class="ib-hint">'+g.items.length+' message'+(g.items.length===1?'':'s')+(g.unread?' &middot; <em class="ib-unread-n">'+g.unread+' unread</em>':'')+'</span></button>'
+          +(g.unread?'<button type="button" class="ib-markall ib-markcat" data-act="catread" data-loc="'+_escHtml(lg.name)+'" data-cat="'+_escHtml(g.name)+'">Mark read</button>':'')
+        +'</div>'
+        +(folded?'':'<div class="ib-list">'+g.items.map(inboxItemHtml).join('')+'</div>')
+      +'</div>';
+    });
+    h+='</div>';
   });
   return h;
 }
@@ -321,13 +386,15 @@ function renderInbox(){
       var btn=e.target.closest?e.target.closest('[data-act]'):null;
       var item=e.target.closest?e.target.closest('.ib-item'):null;
       if(btn && btn.getAttribute('data-act')==='markall'){ inboxMarkAllRead(); return; }
+      if(btn && btn.getAttribute('data-act')==='loc'){ _inboxLoc=btn.getAttribute('data-loc')||'all'; renderInbox(); return; }
       if(btn && btn.getAttribute('data-act')==='cat'){ _inboxCat=btn.getAttribute('data-cat')||'all'; renderInbox(); return; }
       if(btn && btn.getAttribute('data-act')==='fold'){
         var fk=btn.getAttribute('data-cat'); _inboxFold[fk]=!_inboxFold[fk]; renderInbox(); return;
       }
       if(btn && btn.getAttribute('data-act')==='catread'){
         var ck=btn.getAttribute('data-cat');
-        _inboxItems.forEach(function(m){ if(!m.read && inboxCategory(m)===ck) inboxSetRead(m.id, true); });
+        var lk=btn.getAttribute('data-loc');
+        _inboxItems.forEach(function(m){ if(!m.read && inboxCategory(m)===ck && (!lk || inboxLocationOf(m)===lk)) inboxSetRead(m.id, true); });
         renderInbox(); return;
       }
       if(!item) return;
