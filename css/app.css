@@ -3371,5 +3371,6 @@ tr.ib-landed>td{background-image:linear-gradient(rgba(37,99,235,.10),rgba(37,99,
 .fl-bc-ctitle{font-size:12px;font-weight:800;color:#0b2e40;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fl-bc-csub{font-size:10px;font-weight:700;color:#64748b;white-space:nowrap}
 .fl-bc-svg{width:100%;height:auto;display:block}
+@media print{.vip-venue-block{break-inside:avoid;page-break-inside:avoid}}
 
 
