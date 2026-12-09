@@ -194,12 +194,13 @@ function ndBuildRow(x){
   var out={key:x.key, venue:x.venue, date:x.date, saved:saved, hasRec:!!x.rec};
   out.dj=(saved&&rec.dj!=null)?rec.dj:((r&&r.dj)||rec.dj||'');
   out.fee=(saved&&rec.fee!=null)?ndNum(rec.fee):ndNum(r?(r.fee!=null?r.fee:r.cost):rec.fee);
-  /* Targets: the saved pair wins. Without one, the night's locked target. */
+  /* Targets: always tie back to the live Guest DJ calendar target (including Special ROI rules).
+     Fall back to the saved snapshot only when the live schedule row has no target. */
   var tg=rec.targets||null;
   var live=r&&(typeof showTargets==='function')?showTargets(r):null;
-  out.bsT=ndNum(tg?tg.bs_m:(live?live.bs_m:null));
-  out.roiT=ndNum(tg?tg.roi_t:(live?live.roi_t:null));
-  out.targetSaved=!!tg;
+  out.bsT=ndNum(live&&live.bs_m!=null?live.bs_m:(tg?tg.bs_m:null));
+  out.roiT=ndNum(live&&live.roi_t!=null?live.roi_t:(tg?tg.roi_t:null));
+  out.targetSaved=!(live&&live.bs_m!=null)&&!!tg;
   var act=rec.actual||{};
   out.bsA=ndNum(saved&&act.bs_a!=null?act.bs_a:(r&&r.bs_a!=null?r.bs_a:act.bs_a));
   /* From this week on BS Actual includes FourVenues tickets. The live schedule row already does; a saved night stores Toast BS only. */
@@ -339,9 +340,22 @@ function ndDetailHtml(row){
     if(ia<0) ia=99; if(ib<0) ib=99;
     return ia-ib || String(a.t).localeCompare(String(b.t),undefined,{numeric:true});
   });
+  /* Live table minimums from the Guest DJ calendar (Venue ROI Rules + Special ROI Rules + Floor Plan). */
+  var liveMinByTier={};
+  if(typeof calcTierPricesForShow==='function' && row.venue && row.date){
+    try{
+      var priced=calcTierPricesForShow(row.venue, row.date, row.fee);
+      ((priced&&priced.tiers)||[]).forEach(function(tp){
+        var nm=String(tp.name||'').trim().toLowerCase();
+        var pr=tp.suggested!=null?tp.suggested:tp.minimum;
+        if(nm && pr!=null && isFinite(+pr)) liveMinByTier[nm]=+pr;
+      });
+    }catch(eP){}
+  }
   var h='<table class="nd-dtl"><thead><tr><th>Table</th><th>Tier</th><th>Minimum</th><th>FourVenues sold at</th><th>Sold on</th><th>Toast actual</th><th>Toast vs FourVenues</th></tr></thead><tbody>';
   list.forEach(function(o){
-    var minv=(row.tiers[o.tier]&&row.tiers[o.tier].minPerTable)||(row.fvTiers[o.tier]&&row.fvTiers[o.tier].min)||null;
+    var tKey=String(o.tier||'').trim().toLowerCase();
+    var minv=(liveMinByTier[tKey]!=null)?liveMinByTier[tKey]:((row.tiers[o.tier]&&row.tiers[o.tier].minPerTable)||(row.fvTiers[o.tier]&&row.fvTiers[o.tier].min)||null);
     var diff=(o.toast!=null&&o.fv!=null&&o.fv>0)?(o.toast-o.fv):null;
     h+='<tr><td><b>'+ndEsc(o.t)+'</b></td><td>'+ndEsc(o.tier)+'</td><td>'+ndMoney(minv)+'</td>'
       +'<td>'+(o.fv!=null?(o.fv>0?ndMoney(o.fv):'comp'):'-')+(o.fv>0&&minv&&o.fv<minv?' <span class="nd-bad">below min</span>':'')+'</td>'

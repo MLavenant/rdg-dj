@@ -300,8 +300,17 @@ function faOnFeeChange(before, rec){
     var stored=FINANCE_STATUS[faKey(before)];
     var approved=stored&&stored.fee!=null&&isFinite(+stored.fee)?+stored.fee:oldFee;
     if(newFee>approved){
-      /* Still within the month's Guest DJ budget (and not a Super Owner >$30K night, and had a real approved fee): no new approval needed. */
-      if(approved>0 && faMonthOnBudget(rec) && !faForGreg(rec)) return false;
+      /* Already Finance Approved and still within the month's Guest DJ budget: no re-approval needed. */
+      if(approved>0 && faMonthOnBudget(rec)){
+        try{
+          var kUp=faKey(rec);
+          if(kUp && FINANCE_STATUS[kUp]){
+            FINANCE_STATUS[kUp].fee=newFee;
+            if(window._fbDb) window._fbDb.ref('rdg/financeStatus/'+kUp+'/fee').set(newFee);
+          }
+        }catch(eUp){}
+        return false;
+      }
       faSetFinance(rec, 'Finance to Approve', 'fee raised over budget from '+approved+' to '+newFee);
       return !!faDjStatus(before);
     }
@@ -997,7 +1006,7 @@ function renderFinanceApproval(){
     html+='<button type="button" class="fa-approve-all fa-approve-all-top" data-fa="approveall" data-scope="all"'+(allN?'':' disabled')+' title="Approve every pending night you can decide, at all four locations">&#10003; Approve all pending ('+allN+')</button>';
   }
   html+='</div>';
-  var laneNote=RULES_ACTION?' A fee under $5,000 is approved on its own only while the month is within budget. Raising a fee while still within budget does not re-flag Owner approval; lowering a fee never flags.':'';
+  var laneNote=RULES_ACTION?' A fee under $5,000 is approved on its own only while the month is within budget. Changing an already-approved night while still within budget does not re-trigger approval; lowering a fee never flags.':'';
   html+='<div class="fa-rule">'+(greg
     ?'Super Owner. You approve a night above $30K, and, when the month is over its Guest DJ budget, any night above 5% of that budget.'
     :'Owner. You approve nights when the month is over budget and the fee is 5% or less of budget (or new bookings within budget above $5K). Super Owner takes nights above $30K, or above 5% of an over-budget month.')+laneNote+'</div>';

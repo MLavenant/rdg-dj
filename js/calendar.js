@@ -1253,10 +1253,10 @@ function _acctIsAutoMissing(st){
   return st==='Missing Invoice'||st==='Missing Contract'||st==='Missing Contract & Invoice';
 }
 /* A status someone already set always shows. With none set, the default follows the PDFs:
-   missing invoice, missing contract, or both. A stored Missing* value is only that default. */
+   missing invoice, missing contract, or both. Manual choices (including Missing*) always stick. */
 function acctShownAp(acct){
   var st=(acct&&acct.apStatus)||'';
-  if(st && !_acctIsAutoMissing(st)) return st;
+  if(st && (acct.apManual || !_acctIsAutoMissing(st))) return st;
   return acctGapStatus(acct);
 }
 function acctNightRecord(show){
@@ -1283,8 +1283,8 @@ function acctSyncApFromDocs(ds){
   if(!ds||typeof getAcct!=='function') return;
   var acct=_acctNormalize(getAcct(ds));
   var prev=acct.apStatus||'';
-  /* Never touch a status someone set. Only the automatic Missing* default follows the PDFs. */
-  if(!_acctIsAutoMissing(prev)) return;
+  /* Never touch a status someone manually set. Only the automatic Missing* default follows the PDFs. */
+  if(acct.apManual || !_acctIsAutoMissing(prev)) return;
   var next=acctGapStatus(acct)||'';
   if(prev===next) return;
   acct.apStatus=next||null;
@@ -1389,6 +1389,24 @@ function _acctAcceptRemote(remote){
   }
   Object.keys(remote).forEach(function(k){
     if(remote[k]&&typeof remote[k]==='object') applyDay(k, remote[k]);
+  });
+  /* Preserve just-written AP Status and Notes for 15s against stale remote snapshots. */
+  var fHold=window._acctFieldHold||{};
+  var nowF=Date.now();
+  Object.keys(fHold).forEach(function(k){
+    var h=fHold[k];
+    if(!h || (nowF-h.at)>15000){ delete fHold[k]; return; }
+    if(!remote[k] || typeof remote[k]!=='object') remote[k]={};
+    if(h.hasAp){
+      remote[k].apStatus=h.apStatus;
+      remote[k].apManual=!!h.apManual;
+      remote[k].status=_acctEffectiveStatus(remote[k]);
+      rewrite[k]=1;
+    }
+    if(h.hasNote){
+      remote[k].note=h.note;
+      rewrite[k]=1;
+    }
   });
   acctData=remote;
   var now=Date.now();
@@ -1603,8 +1621,14 @@ function wireAccountingEvents(){
     sel.addEventListener('change',function(){ updateAcctApStatus(sel.dataset.ds, sel.value, sel); });
   });
   document.querySelectorAll('#acctBody [data-action="acctNote"]').forEach(function(ta){
+    var _noteTmr=null;
     ta.addEventListener('focus', function(){ window._calStatusMenuOpen=true; });
+    ta.addEventListener('input', function(){
+      if(_noteTmr) clearTimeout(_noteTmr);
+      _noteTmr=setTimeout(function(){ _noteTmr=null; updateAcctNote(ta.dataset.ds, ta.value); }, 600);
+    });
     ta.addEventListener('blur', function(){
+      if(_noteTmr){ clearTimeout(_noteTmr); _noteTmr=null; }
       window._calStatusMenuOpen=false;
       updateAcctNote(ta.dataset.ds, ta.value);
       if(typeof _calFlushPendingRefresh==='function') setTimeout(_calFlushPendingRefresh, 0);
@@ -1914,7 +1938,7 @@ function updateAcctApStatus(ds,val,sel){
   var acct=_acctNormalize(getAcct(ds));
   var prev=acct.apStatus||'';
   var next=val||'';
-  if(prev===next) return;
+  if(prev===next && !!acct.apManual===!!next) return;
   var by=_acctRequireApPassword();
   if(!by){
     if(sel) sel.value=prev;
@@ -1922,8 +1946,15 @@ function updateAcctApStatus(ds,val,sel){
   }
   _pushAcctUndo('Change AP status');
   acct.apStatus=next||null;
+  acct.apManual=!!next;
   acct.status=_acctEffectiveStatus(acct);
   _acctPushLog(acct,'AP Status',prev,acct.apStatus||'',by);
+  try{
+    var k=(typeof acctKey==='function')?acctKey(ds):String(ds);
+    window._acctFieldHold=window._acctFieldHold||{};
+    var prevH=window._acctFieldHold[k]||{};
+    window._acctFieldHold[k]=Object.assign({}, prevH, {hasAp:true, apStatus:acct.apStatus, apManual:acct.apManual, at:Date.now()});
+  }catch(eH){}
   _acctPersistDay(ds);
   renderAccounting();
 }
@@ -1936,6 +1967,12 @@ function updateAcctNote(ds,val){
   _pushAcctUndo('Edit accounting note');
   acct.note=next;
   _acctPushLog(acct,'Notes',prev||'',next||'(cleared)',_acctSoftEditorName());
+  try{
+    var k=(typeof acctKey==='function')?acctKey(ds):String(ds);
+    window._acctFieldHold=window._acctFieldHold||{};
+    var prevH=window._acctFieldHold[k]||{};
+    window._acctFieldHold[k]=Object.assign({}, prevH, {hasNote:true, note:acct.note, at:Date.now()});
+  }catch(eH){}
   try{
     if(typeof inboxNotify==='function'){
       var nShow=SCHED.filter(function(x){ return x&&x.d===ds&&(x.v||x.venue)===curAcctV&&x._s!=='empty'; })[0];

@@ -92,7 +92,7 @@ function inboxFlagApprovedChange(ch){
       list.push(email);
     }
     addRec(INBOX_APPROVED_CHANGE_TO);
-    if(typeof signInPeople==='function'){
+    if(ch.locked && typeof signInPeople==='function'){
       signInPeople().forEach(function(p){
         if(!p||!p.email) return;
         var role=(typeof signInRole==='function')?signInRole(p.email):p.role;
@@ -102,17 +102,19 @@ function inboxFlagApprovedChange(ch){
     var detail=(ch.field||'Change')+': '+String(ch.from||'Not set')+' \u2192 '+String(ch.to||'Not set');
     if(ch.reason) detail+=' | Reason: '+String(ch.reason).trim();
     if(ch.note) detail+=' | Note: '+String(ch.note).trim();
-    detail+='. This night was Finance Approved and Confirmed. Changed '+new Date().toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'.';
+    var whyTag=ch.locked&&ch.past?'Past performance (Finance Approved & Confirmed)'
+      :(ch.locked?'Finance Approved & Confirmed':'Past performance');
+    detail+='. '+whyTag+'. Changed '+new Date().toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'.';
     var rec={
       fromName:who, fromEmail:me||'', at:new Date().toISOString(),
-      kind:'Approved show changed', alert:true, field:ch.field||'',
+      kind:'Modifications', alert:true, field:ch.field||'',
       reason:ch.reason?String(ch.reason).trim():'', note:ch.note?String(ch.note).trim():'',
       view:'calendar', venue:ch.venue||'', date:ch.date||'', dj:ch.dj||'',
       from:String(ch.from==null?'':ch.from), to:String(ch.to==null?'':ch.to),
       text:detail, read:false
     };
     list.forEach(function(email){
-      if(me && email===me) return;
+      if(me && email===me && email!==INBOX_APPROVED_CHANGE_TO) return;
       window._fbDb.ref('rdg/inbox/'+inboxKeyFor(email)).push(rec);
     });
   }catch(e){}
@@ -241,13 +243,14 @@ function inboxItemHtml(m){
   +'</div>';
 }
 /* Where you were tagged. Messages are grouped by this so the Inbox reads by topic, not as one long list. */
-var INBOX_CAT_ORDER=['Finance questions','Changes to approved shows','Guest DJ notes','VIP comments','Resident DJ tracker','Accounting notes'];
+var INBOX_CAT_ORDER=['Modifications','CHANGE OF SPECIAL PERFORMANCE','Finance questions','Guest DJ notes','VIP comments','Resident DJ tracker','Accounting notes'];
 var _inboxCat='all';
 var _inboxFold={};
 function inboxCategory(m){
-  if(m && String(m.kind||'')==='Finance question') return 'Finance questions';
-  if(m && m.alert) return 'Changes to approved shows';
   var k=String((m&&m.kind)||'').trim();
+  if(k==='CHANGE OF SPECIAL PERFORMANCE') return 'CHANGE OF SPECIAL PERFORMANCE';
+  if(k==='Finance question') return 'Finance questions';
+  if(k==='Modifications' || k==='Approved show changed' || (m && m.alert)) return 'Modifications';
   if(/^Resident DJ/i.test(k)) return 'Resident DJ tracker';
   if(/^Guest DJ/i.test(k)) return 'Guest DJ notes';
   if(/^VIP/i.test(k)) return 'VIP comments';

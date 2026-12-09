@@ -1411,11 +1411,13 @@ function saveEvent(){
     }
   }
   try{ if(typeof inboxNotify==='function') inboxNotify(before&&before.note, rec.note, {kind:'Guest DJ note', view:'calendar', venue:v, date:d, dj:dj}); }catch(eInbox){}
-  /* Was this night Finance Approved and DJ-status Confirmed before the edit? Then Owners and Jessica are told who changed what, with reason + notes. */
+  /* Was this night Finance Approved + Confirmed, OR a past performance? Flag Jessica under Modifications (plus Owners on Approved+Confirmed). */
   var lockedBefore=false;
   try{ lockedBefore=!!(before && typeof faFinanceStatus==='function' && typeof faRawDjStatus==='function' && faFinanceStatus(before)==='Finance Approved' && faRawDjStatus(before)==='Confirmed'); }catch(eLk){}
-  window._showHistFeePending=feeChanged?{locked:lockedBefore, reason:changeReason, note:changeNote, venue:v, date:d, dj:dj, uid:rec._uid, from:(typeof showHistMoney==='function'?showHistMoney(prevFee):String(prevFee==null?'Not set':prevFee)), to:(typeof showHistMoney==='function'?showHistMoney(nextFee):String(nextFee==null?'Not set':nextFee))}:null;
-  window._showHistDjPending=djChanged?{locked:lockedBefore, reason:changeReason, note:changeNote, venue:v, date:d, dj:nextDj||prevDj, uid:rec._uid, from:prevDj||'Not set', to:nextDj||'Not set'}:null;
+  var todayStr=(typeof TODAY!=='undefined'&&TODAY)?TODAY:new Date().toISOString().slice(0,10);
+  var isPastShow=!!(before && d && String(d)<todayStr);
+  window._showHistFeePending=feeChanged?{locked:lockedBefore, past:isPastShow, reason:changeReason, note:changeNote, venue:v, date:d, dj:dj, uid:rec._uid, from:(typeof showHistMoney==='function'?showHistMoney(prevFee):String(prevFee==null?'Not set':prevFee)), to:(typeof showHistMoney==='function'?showHistMoney(nextFee):String(nextFee==null?'Not set':nextFee))}:null;
+  window._showHistDjPending=djChanged?{locked:lockedBefore, past:isPastShow, reason:changeReason, note:changeNote, venue:v, date:d, dj:nextDj||prevDj, uid:rec._uid, from:prevDj||'Not set', to:nextDj||'Not set'}:null;
   /* If DJ Fee changed on an existing show, revert ROI targets back to standard ROI Rules
      and automatically delete any Special ROI Rule or one-day Special Floor Plan on that date,
      flagging Alexandra in her Inbox as CHANGE OF SPECIAL PERFORMANCE. */
@@ -1475,12 +1477,12 @@ function saveEvent(){
         if(!err){
           if(window._showHistFeePending && window._showHistFeePending.uid===saveUid && typeof showHistPush==='function'){
             showHistPush(saveUid, 'Fee', window._showHistFeePending.from, window._showHistFeePending.to, {reason:window._showHistFeePending.reason, note:window._showHistFeePending.note});
-            try{ if(window._showHistFeePending.locked && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'Fee', from:window._showHistFeePending.from, to:window._showHistFeePending.to, reason:window._showHistFeePending.reason, note:window._showHistFeePending.note, venue:window._showHistFeePending.venue, date:window._showHistFeePending.date, dj:window._showHistFeePending.dj}); }catch(eFl){}
+            try{ if((window._showHistFeePending.locked || window._showHistFeePending.past) && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'Fee', locked:!!window._showHistFeePending.locked, past:!!window._showHistFeePending.past, from:window._showHistFeePending.from, to:window._showHistFeePending.to, reason:window._showHistFeePending.reason, note:window._showHistFeePending.note, venue:window._showHistFeePending.venue, date:window._showHistFeePending.date, dj:window._showHistFeePending.dj}); }catch(eFl){}
             window._showHistFeePending=null;
           }
           if(window._showHistDjPending && window._showHistDjPending.uid===saveUid && typeof showHistPush==='function'){
             showHistPush(saveUid, 'DJ', window._showHistDjPending.from, window._showHistDjPending.to, {reason:window._showHistDjPending.reason, note:window._showHistDjPending.note});
-            try{ if(window._showHistDjPending.locked && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'DJ name', from:window._showHistDjPending.from, to:window._showHistDjPending.to, reason:window._showHistDjPending.reason, note:window._showHistDjPending.note, venue:window._showHistDjPending.venue, date:window._showHistDjPending.date, dj:window._showHistDjPending.dj}); }catch(eFl2){}
+            try{ if((window._showHistDjPending.locked || window._showHistDjPending.past) && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'DJ name', locked:!!window._showHistDjPending.locked, past:!!window._showHistDjPending.past, from:window._showHistDjPending.from, to:window._showHistDjPending.to, reason:window._showHistDjPending.reason, note:window._showHistDjPending.note, venue:window._showHistDjPending.venue, date:window._showHistDjPending.date, dj:window._showHistDjPending.dj}); }catch(eFl2){}
             window._showHistDjPending=null;
           }
           setTimeout(function(){
