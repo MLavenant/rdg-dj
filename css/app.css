@@ -1448,8 +1448,8 @@ body.res-reordering #residentBody .res-col-hd{cursor:grabbing}
 #residentBody thead tr:first-child th.res-drop-after{box-shadow:inset -3px 0 0 #0b2e40}
 #residentBody .res-grip{position:absolute;top:0;right:-3px;width:7px;height:100%;cursor:col-resize;z-index:3}
 #residentBody .res-grip:hover,#residentBody .res-grip.dragging{background:rgba(11,46,64,.35)}
-#residentBody td.res-has-note{background-image:linear-gradient(225deg,#d9822b 5px,transparent 5px)!important}
-#residentBody td.res-cell.res-due.res-has-note{background:linear-gradient(225deg,#d9822b 5px,transparent 5px),#fde8e8!important}
+#residentBody td.res-has-note{background:linear-gradient(225deg,#d9822b 5px,transparent 5px),#fef3c7!important}
+#residentBody td.res-cell.res-due.res-has-note{background:linear-gradient(225deg,#d9822b 5px,transparent 5px),#fef3c7!important}
 #residentBody td.res-cell.res-paid.res-has-note{background:linear-gradient(225deg,#d9822b 5px,transparent 5px),#b7e4c7!important}
 .res-title{flex-basis:100%;font-size:18px;font-weight:850;letter-spacing:.06em;text-transform:uppercase;color:var(--ink)}
 .res-add-col{font:inherit;font-size:12px;font-weight:750;background:#fff;border:1px solid #e4dfd8;border-radius:8px;padding:4px 10px;cursor:pointer;color:var(--ink)}

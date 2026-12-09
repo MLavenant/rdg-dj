@@ -1858,6 +1858,7 @@ var ACCT_AP_STATUS=[
   "Missing Countersign",
   "Missing Invoice",
   "Invoice + Contract Signed",
+  "Ready for Payment",
   "Deposit Paid",
   "Paid"
 ];

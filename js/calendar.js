@@ -1665,7 +1665,7 @@ function acctStatusClass(status){
   if(status==='Deposit Paid'||status==='Deposit paid') return 'acct-st-deposit';
   if(status==='On Workflow') return 'acct-st-pending';
   if(status.indexOf('Missing')===0) return 'acct-st-missing';
-  if(status==='Confirmed'||status==='Invoice + Contract Signed'||status==='Contract + invoice received') return 'acct-st-confirmed';
+  if(status==='Confirmed'||status==='Invoice + Contract Signed'||status==='Contract + invoice received'||status==='Ready for Payment') return 'acct-st-confirmed';
   if(status==='Offer sent'||status==='Hold 1'||status==='Finance to Approve') return 'acct-st-pending';
   if(status==='Finance Approved') return 'acct-st-confirmed';
   if(status==='Finance declined'||status==='Refused') return 'acct-st-missing';
