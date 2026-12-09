@@ -648,6 +648,206 @@ if(!window._flashFitBound){
     if(typeof curView!=='undefined' && curView==='vip') flashFitSlides();
   });
 }
+/* ========== Weekly Flash — Casa Neos Beach Club 3-Day Tier Comparison Graph ========== */
+var _FLASH_BC_DATES = ['2026-12-04','2026-12-05','2026-12-06'];
+var _FLASH_BC_LABELS = {'2026-12-04':'Fri Dec 4','2026-12-05':'Sat Dec 5','2026-12-06':'Sun Dec 6'};
+var _FLASH_BC_TIERS = ['GRAND','PREMIER','SIGNATURE','ESSENTIAL','SELECT','RESERVE','SLIP'];
+var _flashBcTierCache = {};
+var _flashBcTierLoading = false;
+
+function _flashBcFmtK(v){
+  if(v==null||!isFinite(+v)||+v<=0) return '';
+  var n=+v;
+  if(n>=10000) return Math.round(n/1000)+'k';
+  if(n>=1000) return (Math.round(n/100)/10)+'k';
+  return String(Math.round(n));
+}
+
+function _flashBcLoadNightData(){
+  if(_flashBcTierLoading) return;
+  var missing = _FLASH_BC_DATES.filter(function(d){ return !_flashBcTierCache[d]; });
+  if(!missing.length) return;
+  _flashBcTierLoading = true;
+  var base = (typeof ND_DB_URL==='string' && ND_DB_URL) ? ND_DB_URL : 'https://rdg-dj-dashboard-default-rtdb.firebaseio.com';
+  Promise.all(missing.map(function(d){
+    var key = 'Casa_Neos_Beach_Club_' + d;
+    if(window._fbDb){
+      return window._fbDb.ref('nightData/'+key).once('value').then(function(s){
+        var v = s.val();
+        if(v) _flashBcTierCache[d] = v;
+      }).catch(function(){});
+    }
+    return fetch(base + '/nightData/' + key + '.json').then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
+      if(v) _flashBcTierCache[d] = v;
+    }).catch(function(){});
+  })).then(function(){
+    _flashBcTierLoading = false;
+    var host = document.getElementById('flashBcTierGraphHost');
+    if(host && typeof curView!=='undefined' && curView==='vip'){
+      var pack = _vipCollectFlashVenues(_vipWeekOffset);
+      var inner = flashBcTierChartSlide(pack.venues, pack.range);
+      if(inner){
+        host.innerHTML = inner;
+        flashFitSlides();
+      }
+    }
+  });
+}
+
+function _flashBcDayMetrics(d, showFee){
+  var rec = _flashBcTierCache[d] || {};
+  var fvBy = (rec.fv && rec.fv.byTier) || {};
+  var tsBy = (rec.toast && rec.toast.tiers) || {};
+  var liveMin = {};
+  if(typeof calcTierPricesForShow==='function'){
+    try{
+      var priced = calcTierPricesForShow('Casa Neos Beach Club', d, showFee != null ? showFee : rec.fee);
+      ((priced && priced.tiers) || []).forEach(function(tp){
+        var nm = String(tp.name||'').trim().toUpperCase();
+        var pr = tp.suggested != null ? tp.suggested : tp.minimum;
+        if(nm && pr != null && isFinite(+pr)) liveMin[nm] = +pr;
+      });
+    }catch(e){}
+  }
+  var byTier = {};
+  var totFvP = 0, totFvT = 0, totTsS = 0, totTsT = 0;
+  _FLASH_BC_TIERS.forEach(function(t){
+    var f = fvBy[t] || {};
+    var s = tsBy[t] || {};
+    var minV = liveMin[t] != null ? liveMin[t] : (f.min != null ? +f.min : (s.minPerTable != null ? +s.minPerTable : 0));
+    var fvT = +f.tables || 0;
+    var fvP = +f.price || 0;
+    var fvAvg = fvT > 0 ? fvP / fvT : 0;
+    var tsT = +s.soldTables || +s.sold || 0;
+    var tsS = +s.totalSales || +s.sales || 0;
+    var tsAvg = s.avgPerTable != null ? +s.avgPerTable : (tsT > 0 ? tsS / tsT : 0);
+    byTier[t] = { min: minV, fvAvg: fvAvg, toastAvg: tsAvg, fvP: fvP, fvT: fvT, tsS: tsS, tsT: tsT };
+    totFvP += fvP; totFvT += fvT; totTsS += tsS; totTsT += tsT;
+  });
+  return {
+    date: d,
+    dj: rec.dj || '',
+    byTier: byTier,
+    avgFv: totFvT > 0 ? totFvP / totFvT : 0,
+    avgToast: totTsT > 0 ? totTsS / totTsT : 0
+  };
+}
+
+function _flashBcChartSvg(byTier, maxY){
+  var W = 520, H = 195, padL = 36, padR = 8, padT = 18, padB = 26;
+  var plotW = W - padL - padR, plotH = H - padT - padB;
+  var svg = '<svg class="fl-bc-svg" viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg">';
+  /* Horizontal gridlines */
+  var steps = 4;
+  for(var g=0; g<=steps; g++){
+    var val = (maxY / steps) * g;
+    var y = padT + plotH - (plotH * g / steps);
+    svg += '<line x1="'+padL+'" y1="'+y.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+y.toFixed(1)+'" stroke="#e2e8f0" stroke-width="1"/>';
+    svg += '<text x="'+(padL-5)+'" y="'+(y+3).toFixed(1)+'" text-anchor="end" font-size="9" fill="#64748b">$'+Math.round(val/1000)+'k</text>';
+  }
+  var n = _FLASH_BC_TIERS.length;
+  var grpW = plotW / n;
+  var barW = Math.min(14, (grpW - 14) / 3);
+  var gap = 2;
+  var colors = ['#94a3b8','#c8963e','#16a34a'];
+  _FLASH_BC_TIERS.forEach(function(t, idx){
+    var m = byTier[t] || {min:0, fvAvg:0, toastAvg:0};
+    var vals = [m.min, m.fvAvg, m.toastAvg];
+    var cx = padL + grpW * idx + grpW / 2;
+    var startX = cx - (barW * 3 + gap * 2) / 2;
+    vals.forEach(function(v, bi){
+      var bh = maxY > 0 ? Math.max(0, Math.min(plotH, (v / maxY) * plotH)) : 0;
+      var bx = startX + bi * (barW + gap);
+      var by = padT + plotH - bh;
+      svg += '<rect x="'+bx.toFixed(1)+'" y="'+by.toFixed(1)+'" width="'+barW.toFixed(1)+'" height="'+bh.toFixed(1)+'" rx="2" fill="'+colors[bi]+'"/>';
+      if(v > 0){
+        svg += '<text x="'+(bx+barW/2).toFixed(1)+'" y="'+(by-3).toFixed(1)+'" text-anchor="middle" font-size="7.5" font-weight="700" fill="#334155">'+_flashBcFmtK(v)+'</text>';
+      }
+    });
+    var shortT = t.length > 7 ? t.slice(0,6)+'.' : t;
+    svg += '<text x="'+cx.toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0b2e40">'+shortT+'</text>';
+  });
+  svg += '</svg>';
+  return svg;
+}
+
+function flashBcTierChartSlide(venues, range){
+  if(!range || !range.mon || !range.sun) return '';
+  if(range.mon > '2026-12-06' || range.sun < '2026-12-04') return '';
+  var hasAll = _FLASH_BC_DATES.every(function(d){ return !!_flashBcTierCache[d]; });
+  if(!hasAll) _flashBcLoadNightData();
+
+  var bcVenue = (venues||[]).filter(function(v){ return v && v.venue==='Casa Neos Beach Club'; })[0];
+  var feeByDate = {};
+  if(bcVenue && bcVenue.shows){
+    bcVenue.shows.forEach(function(sh){ if(sh && sh.date) feeByDate[sh.date] = sh.fee; });
+  }
+
+  var days = _FLASH_BC_DATES.map(function(d){ return _flashBcDayMetrics(d, feeByDate[d]); });
+
+  /* Build 3-day total average across all 3 performances */
+  var avgByTier = {};
+  var sumFvP = 0, sumFvT = 0, sumTsS = 0, sumTsT = 0;
+  _FLASH_BC_TIERS.forEach(function(t){
+    var minSum = 0, minN = 0, fvP = 0, fvT = 0, tsS = 0, tsT = 0;
+    days.forEach(function(day){
+      var m = day.byTier[t];
+      if(!m) return;
+      if(m.min > 0){ minSum += m.min; minN++; }
+      fvP += m.fvP; fvT += m.fvT; tsS += m.tsS; tsT += m.tsT;
+    });
+    avgByTier[t] = {
+      min: minN ? minSum / minN : 0,
+      fvAvg: fvT > 0 ? fvP / fvT : 0,
+      toastAvg: tsT > 0 ? tsS / tsT : 0
+    };
+    sumFvP += fvP; sumFvT += fvT; sumTsS += tsS; sumTsT += tsT;
+  });
+
+  /* Shared Y-axis max across all 4 panels */
+  var rawMax = 0;
+  days.forEach(function(day){
+    _FLASH_BC_TIERS.forEach(function(t){
+      var m = day.byTier[t];
+      if(!m) return;
+      rawMax = Math.max(rawMax, m.min||0, m.fvAvg||0, m.toastAvg||0);
+    });
+  });
+  var maxY = Math.max(20000, Math.ceil((rawMax * 1.12) / 10000) * 10000);
+
+  var cardsHtml = '';
+  days.forEach(function(day){
+    var lbl = (_FLASH_BC_LABELS[day.date] || day.date) + (day.dj ? ' \u00b7 ' + day.dj : '');
+    var sub = 'FV avg $' + _flashBcFmtK(day.avgFv) + ' \u00b7 Toast avg $' + _flashBcFmtK(day.avgToast);
+    cardsHtml += '<div class="fl-bc-card">'
+      + '<div class="fl-bc-chd"><span class="fl-bc-ctitle" title="'+_escHtml(lbl)+'">'+_escHtml(lbl)+'</span>'
+      + '<span class="fl-bc-csub">'+(hasAll ? sub : 'Loading\u2026')+'</span></div>'
+      + _flashBcChartSvg(day.byTier, maxY)
+      + '</div>';
+  });
+  var avgSub = 'FV avg $' + _flashBcFmtK(sumFvT>0?sumFvP/sumFvT:0) + ' \u00b7 Toast avg $' + _flashBcFmtK(sumTsT>0?sumTsS/sumTsT:0);
+  cardsHtml += '<div class="fl-bc-card avg">'
+    + '<div class="fl-bc-chd"><span class="fl-bc-ctitle">3-Day Total Average \u00b7 Beach Club</span>'
+    + '<span class="fl-bc-csub">'+(hasAll ? avgSub : 'Loading\u2026')+'</span></div>'
+    + _flashBcChartSvg(avgByTier, maxY)
+    + '</div>';
+
+  return '<div class="bp-page bp-deck mr-fill">'
+    + '<div class="bp-deck-hd"><div>'
+    + '<div class="bp-deck-kicker">Casa Neos Beach Club \u00b7 Art Basel 3-Day Comparison</div>'
+    + '<b>Tier Pricing: Minimum vs FourVenues Sold vs Toast Actual</b>'
+    + '<em>Fri Dec 4 \u2013 Sun Dec 6, 2026 \u00b7 Average per table by tier</em>'
+    + '</div><img src="assets/rdg-logo.png" alt="RDG"></div>'
+    + '<div class="bp-deck-body"><div class="fl-bc-wrap">'
+    + '<div class="fl-bc-legend"><div class="fl-bc-keys">'
+    + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#94a3b8"></i>Minimum / table</span>'
+    + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#c8963e"></i>FourVenues Avg Sold / table</span>'
+    + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#16a34a"></i>Toast Actual Avg / table</span>'
+    + '</div><span class="fl-bc-note">Weighted average per sold table across VIP tiers</span></div>'
+    + '<div class="fl-bc-grid">'+cardsHtml+'</div>'
+    + '</div></div></div>';
+}
+
 function renderVIP(venueIdx){
   if(venueIdx!==undefined) _vipActiveVenue = venueIdx;
 
@@ -678,6 +878,9 @@ function renderVIP(venueIdx){
     h += _vipRenderPerfSummary(d);
   });
   h += '</div>';
+
+  var bcTierSlide = flashBcTierChartSlide(venues, range);
+  if(bcTierSlide) h += '<div class="flash-slide" id="flashBcTierGraphHost">'+bcTierSlide+'</div>';
 
   var mtd=(typeof wmActualMonth==='function')?wmActualMonth():null;
   var mtdPack=mtd&&typeof mrPack==='function'?mrPack(mtd):null;

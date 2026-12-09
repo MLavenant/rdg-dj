@@ -3357,3 +3357,19 @@ tr.ib-landed>td{background-image:linear-gradient(rgba(37,99,235,.10),rgba(37,99,
 .roi-sp-tab{border:0;background:transparent;padding:5px 11px;border-radius:7px;font:inherit;font-size:12px;font-weight:700;color:#475569;cursor:pointer}
 .roi-sp-tab.on{background:#fff;color:#0b2e40;box-shadow:0 1px 3px rgba(15,23,42,.12)}
 
+/* Weekly Flash — Beach Club 3-Day Tier Price Comparison Graph */
+.fl-bc-wrap{display:flex;flex-direction:column;gap:10px;height:100%}
+.fl-bc-legend{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:4px 2px}
+.fl-bc-keys{display:flex;align-items:center;gap:16px;font-size:11px;font-weight:700;color:#334155}
+.fl-bc-key{display:inline-flex;align-items:center;gap:6px}
+.fl-bc-dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+.fl-bc-note{font-size:10.5px;color:#64748b}
+.fl-bc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;min-height:0}
+.fl-bc-card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px 8px;display:flex;flex-direction:column;min-height:0}
+.fl-bc-card.avg{background:#f8fafc;border-color:#0b2e40;border-width:1.5px}
+.fl-bc-chd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
+.fl-bc-ctitle{font-size:12px;font-weight:800;color:#0b2e40;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl-bc-csub{font-size:10px;font-weight:700;color:#64748b;white-space:nowrap}
+.fl-bc-svg{width:100%;height:auto;display:block}
+
+
