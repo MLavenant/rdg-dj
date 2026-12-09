@@ -521,7 +521,7 @@ function flashPdfTargets(){
         var title=child.querySelector('.vip-stack-title');
         if(title) out.push({kind:'flowTitle', el:title, sectionStart:true});
         Array.prototype.forEach.call(blocks, function(blk, idx){
-          out.push({kind:'flowBlock', el:blk, sectionStart:(!title && idx===0)});
+          out.push({kind:'flowBlock', el:blk, sectionStart:(!title && idx===0), afterTitle:(!!title && idx===0)});
         });
       }else{
         out.push({kind:'flow', el:child});
@@ -585,6 +585,7 @@ function flashCaptureCanvases(){
         if(t.kind==='flowBlock') c._flashFlowBlock=true;
         if(t.kind==='flowTitle') c._flashFlowTitle=true;
         if(t.sectionStart) c._flashSectionStart=true;
+        if(t.afterTitle) c._flashAfterTitle=true;
         canvases.push(c);
       });
     });
@@ -626,15 +627,16 @@ function flashPdfFromCanvases(canvases, filename, asBlob, jpegQuality){
     if(canvas._flashFlowTitle || canvas._flashFlowBlock){
       var h=canvas.height*scaleW;
       var gap=canvas._flashFlowTitle?0.10:0.16;
-      if(canvas._flashSectionStart || curY===null){
+      if(canvas._flashSectionStart || curY===null || (canvas._flashFlowBlock && !canvas._flashAfterTitle)){
         newPage();
       }else if(curY + h > margin + usableH){
         newPage();
       }
       var scale=scaleW;
-      if(h > usableH){
-        /* Single location taller than one page: scale to fit whole page so it is never cropped. */
-        scale=Math.min(scaleW, usableH/canvas.height);
+      var availH = (margin + usableH) - curY;
+      if(h > availH){
+        /* Single location taller than remaining page height: scale to fit cleanly so it is never cropped. */
+        scale=Math.min(scaleW, availH/canvas.height);
         h=canvas.height*scale;
       }
       var w=canvas.width*scale;
