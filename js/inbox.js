@@ -242,20 +242,67 @@ function inboxTagify(escHtml){
 function inboxTextHtml(text){
   return inboxTagify(_escHtml(text));
 }
+function inboxSummarySentence(m){
+  var who=_escHtml(m.fromName||'Someone');
+  var when=inboxWhen(m.at);
+  var dt=inboxDateLabel(m.date);
+  var loc=m.venue?_escHtml(m.venue):'';
+  var onWhat=[dt, loc].filter(Boolean).join(' at ');
+  if(m._parts && m._parts.length){
+    var bits=m._parts.map(function(p){
+      return '<u>'+_escHtml(p.field||'Change')+'</u> ('+_escHtml(p.from||'Not set')+' \u2192 '+_escHtml(p.to||'Not set')+')';
+    });
+    var s='<b>'+who+'</b> changed '+bits.join(' and ')+(onWhat?' on '+onWhat:'')+'.';
+    if(m.reason) s+=' Reason: '+_escHtml(m.reason)+'.';
+    if(m.note) s+=' Note: '+_escHtml(m.note)+'.';
+    return s+(when?' <span class="ib-when-in">('+_escHtml(when)+')</span>':'');
+  }
+  if(m.alert && m.field && (m.from||m.to)){
+    var s2='<b>'+who+'</b> changed <u>'+_escHtml(m.field)+'</u> ('+_escHtml(m.from||'Not set')+' \u2192 '+_escHtml(m.to||'Not set')+')'+(onWhat?' on '+onWhat:'')+'.';
+    if(m.reason) s2+=' Reason: '+_escHtml(m.reason)+'.';
+    if(m.note) s2+=' Note: '+_escHtml(m.note)+'.';
+    return s2+(when?' <span class="ib-when-in">('+_escHtml(when)+')</span>':'');
+  }
+  var txt=String(m.text||'').trim();
+  if(String(m.kind||'')==='Finance question'){
+    return '<b>'+who+'</b> asked about '+(m.dj?_escHtml(m.dj):'a booking')+(onWhat?' ('+onWhat+')':'')+(txt?': '+inboxTextHtml(txt):'.')+(when?' <span class="ib-when-in">('+_escHtml(when)+')</span>':'');
+  }
+  if(txt){
+    return '<b>'+who+'</b>'+(onWhat?' ('+onWhat+(m.dj?' \u00b7 '+_escHtml(m.dj):'')+')':'')+': '+inboxTextHtml(txt)+(when?' <span class="ib-when-in">('+_escHtml(when)+')</span>':'');
+  }
+  return '<b>'+who+'</b> left a note'+(onWhat?' on '+onWhat:'')+'.'+(when?' <span class="ib-when-in">('+_escHtml(when)+')</span>':'');
+}
+function inboxMergeSameMinute(items){
+  var out=[], byKey={};
+  (items||[]).forEach(function(m){
+    var minKey=String(m.at||'').slice(0,16);
+    var canMerge=!!(m.alert && minKey && m.date);
+    var key=canMerge?(inboxLocationOf(m)+'|'+inboxCategory(m)+'|'+m.date+'|'+(m.fromName||'')+'|'+minKey):null;
+    if(key && byKey[key]){
+      var g=byKey[key];
+      g._mergedIds.push(m.id);
+      if(!m.read) g.read=false;
+      if(m.field && !g._parts.some(function(p){ return p.field===m.field; })){
+        g._parts.push({field:m.field, from:m.from, to:m.to});
+      }
+      if(!g.reason && m.reason) g.reason=m.reason;
+      if(!g.note && m.note) g.note=m.note;
+      return;
+    }
+    var clone=Object.assign({}, m, {_mergedIds:[m.id]});
+    if(m.alert && m.field && (m.from||m.to)) clone._parts=[{field:m.field, from:m.from, to:m.to}];
+    if(key) byKey[key]=clone;
+    out.push(clone);
+  });
+  return out;
+}
 function inboxItemHtml(m){
-  var where=[m.venue, inboxDateLabel(m.date), m.dj].filter(Boolean).map(_escHtml).join(' &middot; ');
-  return '<div class="ib-item'+(m.read?'':' ib-unread')+'" data-id="'+_escHtml(m.id)+'">'
+  var ids=(m._mergedIds&&m._mergedIds.length)?m._mergedIds.join(','):m.id;
+  return '<div class="ib-item'+(m.read?'':' ib-unread')+'" data-id="'+_escHtml(m.id)+'" data-ids="'+_escHtml(ids)+'">'
     +'<span class="ib-dot"></span>'
     +'<div class="ib-main">'
-      +(m.alert
-        ?'<div class="ib-line"><b>'+_escHtml(m.field||'Change')+' changed</b> by <b>'+_escHtml(m.fromName||'Someone')+'</b>'
-        :(String(m.kind||'')==='Finance question'
-          ?'<div class="ib-line"><b>'+_escHtml(m.fromName||'Someone')+'</b> questioned a booking'
-          :'<div class="ib-line"><b>'+_escHtml(m.fromName||'Someone')+'</b> tagged you under <b>'+_escHtml(m.kind||'a note')+'</b>'))
-      +(where?' <span class="ib-where">'+where+'</span>':'')+'</div>'
-      +(m.alert?'':'<div class="ib-says">and says:</div>')
-      +'<div class="ib-quote">'+inboxTextHtml(m.text||'')+'</div>'
-      +'<div class="ib-when">'+_escHtml(inboxWhen(m.at))+(m.read&&m.readAt?' &middot; read '+_escHtml(inboxWhen(m.readAt)):'')+'</div>'
+      +'<div class="ib-line">'+inboxSummarySentence(m)+'</div>'
+      +(m.read&&m.readAt?'<div class="ib-when">read '+_escHtml(inboxWhen(m.readAt))+'</div>':'')
     +'</div>'
     +'<div class="ib-acts">'
       +'<button type="button" class="ib-open" data-act="open">Open</button>'
@@ -355,7 +402,7 @@ function inboxCategoriesHtml(){
           +'<span class="ib-hint">'+g.items.length+' message'+(g.items.length===1?'':'s')+(g.unread?' &middot; <em class="ib-unread-n">'+g.unread+' unread</em>':'')+'</span></button>'
           +(g.unread?'<button type="button" class="ib-markall ib-markcat" data-act="catread" data-loc="'+_escHtml(lg.name)+'" data-cat="'+_escHtml(g.name)+'">Mark read</button>':'')
         +'</div>'
-        +(folded?'':'<div class="ib-list">'+g.items.map(inboxItemHtml).join('')+'</div>')
+        +(folded?'':'<div class="ib-list">'+inboxMergeSameMinute(g.items).map(inboxItemHtml).join('')+'</div>')
       +'</div>';
     });
     h+='</div>';
@@ -399,13 +446,16 @@ function renderInbox(){
       }
       if(!item) return;
       var id=item.getAttribute('data-id');
+      var ids=String(item.getAttribute('data-ids')||id).split(',').filter(Boolean);
       var act=btn?btn.getAttribute('data-act'):'open';
       if(act==='toggle'){
         var cur=_inboxItems.filter(function(m){ return m.id===id; })[0];
-        inboxSetRead(id, !(cur&&cur.read));
+        var nextRead=!(cur&&cur.read);
+        ids.forEach(function(mid){ inboxSetRead(mid, nextRead); });
         renderInbox();
         return;
       }
+      ids.forEach(function(mid){ if(mid!==id) inboxSetRead(mid, true); });
       inboxOpen(id);
     });
   }

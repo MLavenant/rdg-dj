@@ -1475,17 +1475,33 @@ function saveEvent(){
     persistSchedShow(rec, {
       onDone: function(err){
         if(!err){
-          if(window._showHistFeePending && window._showHistFeePending.uid===saveUid && typeof showHistPush==='function'){
-            showHistPush(saveUid, 'Fee', window._showHistFeePending.from, window._showHistFeePending.to, {reason:window._showHistFeePending.reason, note:window._showHistFeePending.note});
-            try{ if((window._showHistFeePending.locked || window._showHistFeePending.past) && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'Fee', locked:!!window._showHistFeePending.locked, past:!!window._showHistFeePending.past, from:window._showHistFeePending.from, to:window._showHistFeePending.to, reason:window._showHistFeePending.reason, note:window._showHistFeePending.note, venue:window._showHistFeePending.venue, date:window._showHistFeePending.date, dj:window._showHistFeePending.dj}); }catch(eFl){}
-            window._showHistFeePending=null;
+          var _fp=(window._showHistFeePending && window._showHistFeePending.uid===saveUid)?window._showHistFeePending:null;
+          var _dp=(window._showHistDjPending && window._showHistDjPending.uid===saveUid)?window._showHistDjPending:null;
+          if(_fp && typeof showHistPush==='function'){
+            showHistPush(saveUid, 'Fee', _fp.from, _fp.to, {reason:_fp.reason, note:_fp.note});
           }
-          if(window._showHistDjPending && window._showHistDjPending.uid===saveUid && typeof showHistPush==='function'){
-            showHistPush(saveUid, 'DJ', window._showHistDjPending.from, window._showHistDjPending.to, {reason:window._showHistDjPending.reason, note:window._showHistDjPending.note});
-            try{ if((window._showHistDjPending.locked || window._showHistDjPending.past) && typeof inboxFlagApprovedChange==='function') inboxFlagApprovedChange({field:'DJ name', locked:!!window._showHistDjPending.locked, past:!!window._showHistDjPending.past, from:window._showHistDjPending.from, to:window._showHistDjPending.to, reason:window._showHistDjPending.reason, note:window._showHistDjPending.note, venue:window._showHistDjPending.venue, date:window._showHistDjPending.date, dj:window._showHistDjPending.dj}); }catch(eFl2){}
-            try{ if(!window._showHistDjPending.past && typeof inboxFlagFutureNameChange==='function') inboxFlagFutureNameChange({from:window._showHistDjPending.from, to:window._showHistDjPending.to, reason:window._showHistDjPending.reason, note:window._showHistDjPending.note, venue:window._showHistDjPending.venue, date:window._showHistDjPending.date, dj:window._showHistDjPending.dj}); }catch(eFl3){}
-            window._showHistDjPending=null;
+          if(_dp && typeof showHistPush==='function'){
+            showHistPush(saveUid, 'DJ', _dp.from, _dp.to, {reason:_dp.reason, note:_dp.note});
           }
+          try{
+            var _needAppr=((_fp && (_fp.locked || _fp.past)) || (_dp && (_dp.locked || _dp.past)));
+            if(_needAppr && typeof inboxFlagApprovedChange==='function'){
+              if(_fp && _dp){
+                inboxFlagApprovedChange({field:'DJ Name & Fee', locked:!!(_fp.locked||_dp.locked), past:!!(_fp.past||_dp.past), from:_dp.from+' / '+_fp.from, to:_dp.to+' / '+_fp.to, reason:_dp.reason||_fp.reason, note:_dp.note||_fp.note, venue:_dp.venue||_fp.venue, date:_dp.date||_fp.date, dj:_dp.dj||_fp.dj});
+              }else if(_fp){
+                inboxFlagApprovedChange({field:'Fee', locked:!!_fp.locked, past:!!_fp.past, from:_fp.from, to:_fp.to, reason:_fp.reason, note:_fp.note, venue:_fp.venue, date:_fp.date, dj:_fp.dj});
+              }else if(_dp){
+                inboxFlagApprovedChange({field:'DJ name', locked:!!_dp.locked, past:!!_dp.past, from:_dp.from, to:_dp.to, reason:_dp.reason, note:_dp.note, venue:_dp.venue, date:_dp.date, dj:_dp.dj});
+              }
+            }
+          }catch(eFl){}
+          try{
+            if(_dp && !_dp.past && typeof inboxFlagFutureNameChange==='function'){
+              inboxFlagFutureNameChange({from:_dp.from, to:_dp.to, reason:_dp.reason, note:_dp.note, venue:_dp.venue, date:_dp.date, dj:_dp.dj});
+            }
+          }catch(eFl3){}
+          if(_fp) window._showHistFeePending=null;
+          if(_dp) window._showHistDjPending=null;
           setTimeout(function(){
             var p = window._schedPending && window._schedPending[saveUid];
             if(p && !p.confirmed && (Date.now()-p.at)>10000){
