@@ -884,7 +884,7 @@ function flashBcTierChartSlide(venues, range){
     + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#94a3b8"></i>Minimum / table</span>'
     + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#c8963e"></i>FourVenues Avg Sold / table</span>'
     + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#16a34a"></i>Toast Actual Avg / table</span>'
-    + '</div><span class="fl-bc-note">Weighted average per sold table across VIP tiers</span></div>'
+    + '</div><span class="fl-bc-note">Same-owner multi-table bookings joined \u00b7 Weighted average per sold table across VIP tiers</span></div>'
     + '<div class="fl-bc-grid">'+cardsHtml+'</div>'
     + '</div></div></div>';
 }

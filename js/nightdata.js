@@ -331,6 +331,7 @@ function ndDetailHtml(row){
       if(!byTable[s] && ndSkipTier(row.venue, (b.tiers&&b.tiers[i])||'Other')) return;
       var o=byTable[s]||(byTable[s]={t:s, tier:(b.tiers&&b.tiers[i])||'Other', toast:null});
       o.fv=(o.fv||0)+(+b.perTable||0); o.created=b.created||o.created||null; o.channel=b.channel||'';
+      if(b.joinedTables && b.joinedTables.length>1) o.joinedTables=b.joinedTables;
     });
   });
   var list=Object.keys(byTable).map(function(k){ return byTable[k]; });
@@ -357,7 +358,7 @@ function ndDetailHtml(row){
     var tKey=String(o.tier||'').trim().toLowerCase();
     var minv=(liveMinByTier[tKey]!=null)?liveMinByTier[tKey]:((row.tiers[o.tier]&&row.tiers[o.tier].minPerTable)||(row.fvTiers[o.tier]&&row.fvTiers[o.tier].min)||null);
     var diff=(o.toast!=null&&o.fv!=null&&o.fv>0)?(o.toast-o.fv):null;
-    h+='<tr><td><b>'+ndEsc(o.t)+'</b></td><td>'+ndEsc(o.tier)+'</td><td>'+ndMoney(minv)+'</td>'
+    h+='<tr><td><b>'+ndEsc(o.t)+'</b>'+(o.joinedTables?' <span style="font-size:9px;color:#0b2e40;background:#e0f2fe;padding:1px 4px;border-radius:4px;font-weight:700" title="Same-owner tables joined across Toast & FourVenues">joined '+ndEsc(o.joinedTables.join('+'))+'</span>':'')+'</td><td>'+ndEsc(o.tier)+'</td><td>'+ndMoney(minv)+'</td>'
       +'<td>'+(o.fv!=null?(o.fv>0?ndMoney(o.fv):'comp'):'-')+(o.fv>0&&minv&&o.fv<minv?' <span class="nd-bad">below min</span>':'')+'</td>'
       +'<td>'+(o.created?ndStamp(o.created):(o.toast>0?'Sold · Toast':'-'))+'</td>'
       +'<td>'+(o.toast!=null?ndMoney(o.toast):'-')+'</td>'
