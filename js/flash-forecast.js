@@ -212,6 +212,39 @@ function flashMtdCardPage(pack){
   });
   return flashCompareCards(meta.label||'Month to date', meta.range||'', 'Weekly Live Entertainment Meeting', cards);
 }
+function flashYtdCardPage(meta){
+  if(!meta || !meta.year || !meta.period || typeof mrPeriodMeta!=='function' || typeof mrVenuePack!=='function') return '';
+  var year=meta.year;
+  var order=(typeof MR_ORDER!=='undefined'&&MR_ORDER.length)?MR_ORDER:['MILA Lounge','Casa Neos Lounge','Casa Neos Beach Club'];
+  var firstMeta=mrPeriodMeta(year, 1);
+  var ytdRange=(firstMeta&&firstMeta.from&&meta.to)?(firstMeta.from+' \u2013 '+meta.to):('Jan \u2013 '+(meta.label||year));
+  var cards=order.map(function(vn){
+    var nSales=0, hasNSales=false, nBs=0, hasNBs=false, nGuest=0, hasNGuest=false, nHit=0, nN=0;
+    var pSales=0, hasPSales=false, pBs=0, hasPBs=false, pGuest=0, hasPGuest=false, pHit=0, pN=0, hasPy=false;
+    for(var per=1; per<=meta.period; per++){
+      var pm=mrPeriodMeta(year, per);
+      var vp=mrVenuePack(vn, pm);
+      if(!vp) continue;
+      var n=vp.now||{}, y=vp.py||null, b=vp.beat||{}, pb=vp.pyBeat||{};
+      if(n.sales!=null&&isFinite(+n.sales)){ nSales+=+n.sales; hasNSales=true; }
+      if(b.bs!=null&&isFinite(+b.bs)){ nBs+=+b.bs; hasNBs=true; }
+      if(n.guest!=null&&isFinite(+n.guest)){ nGuest+=+n.guest; hasNGuest=true; }
+      if(b.n){ nHit+=(+b.hit||0); nN+=(+b.n||0); }
+      if(y){
+        hasPy=true;
+        if(y.sales!=null&&isFinite(+y.sales)){ pSales+=+y.sales; hasPSales=true; }
+        if(pb.bs!=null&&isFinite(+pb.bs)){ pBs+=+pb.bs; hasPBs=true; }
+        if(y.guest!=null&&isFinite(+y.guest)){ pGuest+=+y.guest; hasPGuest=true; }
+        if(pb.n){ pHit+=(+pb.hit||0); pN+=(+pb.n||0); }
+      }
+    }
+    var now={sales:hasNSales?nSales:null, bs:hasNBs?nBs:null, guest:hasNGuest?nGuest:null, margin:flashBsMargin(hasNGuest?nGuest:null, hasNBs?nBs:null), beat:nN?nHit/nN:null};
+    var py={sales:hasPSales?pSales:null, bs:hasPBs?pBs:null, guest:hasPGuest?pGuest:null, margin:flashBsMargin(hasPGuest?pGuest:null, hasPBs?pBs:null), beat:pN?pHit/pN:null};
+    var lbl=(typeof mrLabel==='function')?mrLabel(vn):vn;
+    return flashStatCard(lbl, year, year-1, now, py, hasPy);
+  });
+  return flashCompareCards('YTD '+year, ytdRange, 'Weekly Live Entertainment Meeting', cards);
+}
 function flashBsMargin(guest, bs){
   if(!(+bs>0) || guest==null || !isFinite(+guest)) return null;
   return +guest/+bs;
@@ -1025,6 +1058,12 @@ function renderVIP(venueIdx){
     (mtdPack.venues||[]).forEach(function(p){
       h += '<div class="flash-slide">'+flashDetailPage(p, mtdPack.meta||mtd)+'</div>';
     });
+    var ytdSlide = flashYtdCardPage(mtdPack.meta||mtd);
+    if(ytdSlide){
+      var ytdYear=(mtdPack.meta&&mtdPack.meta.year)||(mtd&&mtd.year)||2026;
+      h += '<div class="flash-slide">'+_bpCoverHtml('YTD '+ytdYear, 'Year to date \u00b7 All locations', '')+'</div>';
+      h += '<div class="flash-slide">'+ytdSlide+'</div>';
+    }
   }
 
   h += flashBookingSlides();
