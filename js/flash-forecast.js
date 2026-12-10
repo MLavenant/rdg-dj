@@ -648,12 +648,9 @@ if(!window._flashFitBound){
     if(typeof curView!=='undefined' && curView==='vip') flashFitSlides();
   });
 }
-/* ========== Weekly Flash — Casa Neos Beach Club 3-Day Tier Comparison Graph ========== */
-var _FLASH_BC_DATES = ['2026-12-04','2026-12-05','2026-12-06'];
-var _FLASH_BC_LABELS = {'2026-12-04':'Fri Dec 4','2026-12-05':'Sat Dec 5','2026-12-06':'Sun Dec 6'};
-var _FLASH_BC_TIERS = ['GRAND','PREMIER','SIGNATURE','ESSENTIAL','SELECT','RESERVE','SLIP'];
-var _flashBcTierCache = {};
-var _flashBcTierLoading = false;
+/* ========== Weekly Flash — 3-Location Tier Pricing Graph (4 bars: ROI Target, FV Setup, FV Sold, Toast Actual) ========== */
+var _flashWeekNdCache = {};
+var _flashWeekNdLoading = false;
 
 function _flashBcFmtK(v){
   if(v==null||!isFinite(+v)||+v<=0) return '';
@@ -663,81 +660,133 @@ function _flashBcFmtK(v){
   return String(Math.round(n));
 }
 
-function _flashBcLoadNightData(){
-  if(_flashBcTierLoading) return;
-  var missing = _FLASH_BC_DATES.filter(function(d){ return !_flashBcTierCache[d]; });
+function _flashLoadWeekNightData(venues){
+  if(_flashWeekNdLoading) return;
+  var missing = [];
+  (venues||[]).forEach(function(v){
+    (v.shows||[]).forEach(function(sh){
+      if(!v.venue || !sh || !sh.date) return;
+      var k = String(v.venue+'_'+sh.date).replace(/[^a-zA-Z0-9_-]/g,'_');
+      if(_flashWeekNdCache[k]===undefined && missing.indexOf(k)<0) missing.push(k);
+    });
+  });
   if(!missing.length) return;
-  _flashBcTierLoading = true;
+  _flashWeekNdLoading = true;
   var base = (typeof ND_DB_URL==='string' && ND_DB_URL) ? ND_DB_URL : 'https://rdg-dj-dashboard-default-rtdb.firebaseio.com';
-  Promise.all(missing.map(function(d){
-    var key = 'Casa_Neos_Beach_Club_' + d;
-    if(window._fbDb){
-      return window._fbDb.ref('nightData/'+key).once('value').then(function(s){
-        var v = s.val();
-        if(v) _flashBcTierCache[d] = v;
-      }).catch(function(){});
-    }
-    return fetch(base + '/nightData/' + key + '.json').then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
-      if(v) _flashBcTierCache[d] = v;
-    }).catch(function(){});
+  Promise.all(missing.map(function(k){
+    var job = window._fbDb
+      ? window._fbDb.ref('nightData/'+k).once('value').then(function(s){ return s.val(); })
+      : fetch(base+'/nightData/'+k+'.json').then(function(r){ return r.ok?r.json():null; });
+    return job.then(function(val){ _flashWeekNdCache[k] = val || null; }).catch(function(){ _flashWeekNdCache[k] = null; });
   })).then(function(){
-    _flashBcTierLoading = false;
+    _flashWeekNdLoading = false;
     var host = document.getElementById('flashBcTierGraphHost');
     if(host && typeof curView!=='undefined' && curView==='vip'){
       var pack = _vipCollectFlashVenues(_vipWeekOffset);
-      var inner = flashBcTierChartSlide(pack.venues, pack.range);
-      if(inner){
-        host.innerHTML = inner;
-        flashFitSlides();
-      }
+      var inner = flashWeekTierGraphSlide(pack.venues, pack.range);
+      if(inner){ host.innerHTML = inner; flashFitSlides(); }
     }
   });
 }
 
-function _flashBcDayMetrics(d, showFee){
-  var rec = _flashBcTierCache[d] || {};
-  var fvBy = (rec.fv && rec.fv.byTier) || {};
-  var tsBy = (rec.toast && rec.toast.tiers) || {};
-  var liveMin = {};
-  if(typeof calcTierPricesForShow==='function'){
-    try{
-      var priced = calcTierPricesForShow('Casa Neos Beach Club', d, showFee != null ? showFee : rec.fee);
-      ((priced && priced.tiers) || []).forEach(function(tp){
-        var nm = String(tp.name||'').trim().toUpperCase();
-        var pr = tp.suggested != null ? tp.suggested : tp.minimum;
-        if(nm && pr != null && isFinite(+pr)) liveMin[nm] = +pr;
+function _flashVenueTierStats(venueObj){
+  var vn = venueObj.venue;
+  var excl = (typeof _vipExcludedTiers==='function') ? _vipExcludedTiers(vn).map(function(s){ return s.toUpperCase(); }) : ['CABANA','DECK','OTHER'];
+  var acc = {};
+  var order = [];
+  var sumRuleP=0, sumRuleN=0, sumSetupP=0, sumSetupN=0, sumFvP=0, sumFvT=0, sumTsS=0, sumTsT=0;
+
+  (venueObj.shows||[]).forEach(function(sh){
+    if(!sh || !sh.date) return;
+    var k = String(vn+'_'+sh.date).replace(/[^a-zA-Z0-9_-]/g,'_');
+    var nd = _flashWeekNdCache[k] || {};
+    var fvBy = (nd.fv && nd.fv.byTier) || {};
+    var tsBy = (nd.toast && nd.toast.tiers) || {};
+    var setup = (typeof getFvRateSetup==='function') ? getFvRateSetup(vn, sh.date) : null;
+    var setupTiers = (setup && setup.tiers) || {};
+
+    var ruleBy = {};
+    if(typeof calcTierPricesForShow==='function'){
+      try{
+        var priced = calcTierPricesForShow(vn, sh.date, sh.fee);
+        ((priced && priced.tiers) || []).forEach(function(tp){
+          var nm = String(tp.name||'').trim().toUpperCase();
+          var pr = tp.suggested!=null ? +tp.suggested : (tp.minimum!=null ? +tp.minimum : 0);
+          if(nm && pr>0) ruleBy[nm] = pr;
+        });
+      }catch(e){}
+    }
+
+    var seen = {};
+    function touch(raw){
+      var nm = String(raw||'').trim().toUpperCase();
+      if(!nm || excl.indexOf(nm)>=0) return null;
+      seen[nm] = 1;
+      if(!acc[nm]){ acc[nm] = {ruleSum:0, ruleN:0, setupSum:0, setupN:0, fvP:0, fvT:0, tsS:0, tsT:0}; order.push(nm); }
+      return nm;
+    }
+    Object.keys(ruleBy).forEach(touch);
+    Object.keys(setupTiers).forEach(touch);
+    Object.keys(fvBy).forEach(touch);
+    Object.keys(tsBy).forEach(touch);
+
+    Object.keys(seen).forEach(function(nm){
+      var a = acc[nm];
+      /* 1. ROI Target */
+      var rPr = ruleBy[nm] || 0;
+      if(!rPr){
+        Object.keys(fvBy).forEach(function(fk){ if(fk.toUpperCase()===nm && fvBy[fk].min>0) rPr=+fvBy[fk].min; });
+      }
+      if(rPr>0){ a.ruleSum+=rPr; a.ruleN++; sumRuleP+=rPr; sumRuleN++; }
+      /* 2. FV Setup */
+      var sPr = 0;
+      Object.keys(setupTiers).forEach(function(sk){ if(sk.toUpperCase()===nm && setupTiers[sk].price>0) sPr=+setupTiers[sk].price; });
+      if(sPr>0){ a.setupSum+=sPr; a.setupN++; sumSetupP+=sPr; sumSetupN++; }
+      /* 3. FV Sold */
+      Object.keys(fvBy).forEach(function(fk){
+        if(fk.toUpperCase()===nm){
+          var f=fvBy[fk]||{};
+          var t=+f.tables||0, p=+f.price||0;
+          if(t>0){ a.fvP+=p; a.fvT+=t; sumFvP+=p; sumFvT+=t; }
+        }
       });
-    }catch(e){}
-  }
-  var byTier = {};
-  var totFvP = 0, totFvT = 0, totTsS = 0, totTsT = 0;
-  _FLASH_BC_TIERS.forEach(function(t){
-    var f = fvBy[t] || {};
-    var s = tsBy[t] || {};
-    var minV = liveMin[t] != null ? liveMin[t] : (f.min != null ? +f.min : (s.minPerTable != null ? +s.minPerTable : 0));
-    var fvT = +f.tables || 0;
-    var fvP = +f.price || 0;
-    var fvAvg = fvT > 0 ? fvP / fvT : 0;
-    var tsT = +s.soldTables || +s.sold || 0;
-    var tsS = +s.totalSales || +s.sales || 0;
-    var tsAvg = s.avgPerTable != null ? +s.avgPerTable : (tsT > 0 ? tsS / tsT : 0);
-    byTier[t] = { min: minV, fvAvg: fvAvg, toastAvg: tsAvg, fvP: fvP, fvT: fvT, tsS: tsS, tsT: tsT };
-    totFvP += fvP; totFvT += fvT; totTsS += tsS; totTsT += tsT;
+      /* 4. Toast Actual */
+      Object.keys(tsBy).forEach(function(tk){
+        if(tk.toUpperCase()===nm){
+          var s=tsBy[tk]||{};
+          var t=+s.soldTables||+s.sold||0, sales=+s.totalSales||+s.sales||0;
+          if(t>0){ a.tsS+=sales; a.tsT+=t; sumTsS+=sales; sumTsT+=t; }
+        }
+      });
+    });
+  });
+
+  var tiers = order.map(function(nm){
+    var a = acc[nm];
+    return {
+      name: nm,
+      rule: a.ruleN ? a.ruleSum/a.ruleN : 0,
+      setup: a.setupN ? a.setupSum/a.setupN : 0,
+      fvSold: a.fvT ? a.fvP/a.fvT : 0,
+      toast: a.tsT ? a.tsS/a.tsT : 0
+    };
   });
   return {
-    date: d,
-    dj: rec.dj || '',
-    byTier: byTier,
-    avgFv: totFvT > 0 ? totFvP / totFvT : 0,
-    avgToast: totTsT > 0 ? totTsS / totTsT : 0
+    venue: vn,
+    tiers: tiers,
+    overall: {
+      rule: sumRuleN ? sumRuleP/sumRuleN : 0,
+      setup: sumSetupN ? sumSetupP/sumSetupN : 0,
+      fvSold: sumFvT ? sumFvP/sumFvT : 0,
+      toast: sumTsT ? sumTsS/sumTsT : 0
+    }
   };
 }
 
-function _flashBcChartSvg(byTier, maxY){
+function _flash4BarSvg(items, maxY){
   var W = 520, H = 195, padL = 36, padR = 8, padT = 18, padB = 26;
   var plotW = W - padL - padR, plotH = H - padT - padB;
   var svg = '<svg class="fl-bc-svg" viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg">';
-  /* Horizontal gridlines */
   var steps = 4;
   for(var g=0; g<=steps; g++){
     var val = (maxY / steps) * g;
@@ -745,105 +794,83 @@ function _flashBcChartSvg(byTier, maxY){
     svg += '<line x1="'+padL+'" y1="'+y.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+y.toFixed(1)+'" stroke="#e2e8f0" stroke-width="1"/>';
     svg += '<text x="'+(padL-5)+'" y="'+(y+3).toFixed(1)+'" text-anchor="end" font-size="9" fill="#64748b">$'+Math.round(val/1000)+'k</text>';
   }
-  var n = _FLASH_BC_TIERS.length;
+  var n = Math.max(1, items.length);
   var grpW = plotW / n;
-  var barW = Math.min(14, (grpW - 14) / 3);
+  var barW = Math.min(13, Math.max(6, (grpW - 14) / 4));
   var gap = 2;
-  var colors = ['#94a3b8','#c8963e','#16a34a'];
-  _FLASH_BC_TIERS.forEach(function(t, idx){
-    var m = byTier[t] || {min:0, fvAvg:0, toastAvg:0};
-    var vals = [m.min, m.fvAvg, m.toastAvg];
+  var colors = ['#eab308','#3b82f6','#d97706','#16a34a'];
+  items.forEach(function(it, idx){
+    var vals = [it.rule||0, it.setup||0, it.fvSold||0, it.toast||0];
     var cx = padL + grpW * idx + grpW / 2;
-    var startX = cx - (barW * 3 + gap * 2) / 2;
+    var startX = cx - (barW * 4 + gap * 3) / 2;
     vals.forEach(function(v, bi){
       var bh = maxY > 0 ? Math.max(0, Math.min(plotH, (v / maxY) * plotH)) : 0;
       var bx = startX + bi * (barW + gap);
       var by = padT + plotH - bh;
       svg += '<rect x="'+bx.toFixed(1)+'" y="'+by.toFixed(1)+'" width="'+barW.toFixed(1)+'" height="'+bh.toFixed(1)+'" rx="2" fill="'+colors[bi]+'"/>';
       if(v > 0){
-        svg += '<text x="'+(bx+barW/2).toFixed(1)+'" y="'+(by-3).toFixed(1)+'" text-anchor="middle" font-size="7.5" font-weight="700" fill="#334155">'+_flashBcFmtK(v)+'</text>';
+        svg += '<text x="'+(bx+barW/2).toFixed(1)+'" y="'+(by-3).toFixed(1)+'" text-anchor="middle" font-size="7" font-weight="700" fill="#334155">'+_flashBcFmtK(v)+'</text>';
       }
     });
-    var shortT = t.length > 7 ? t.slice(0,6)+'.' : t;
-    svg += '<text x="'+cx.toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0b2e40">'+shortT+'</text>';
+    var shortLbl = it.name.length > 9 ? it.name.slice(0,8)+'.' : it.name;
+    svg += '<text x="'+cx.toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0b2e40">'+_escHtml(shortLbl)+'</text>';
   });
   svg += '</svg>';
   return svg;
 }
 
-function flashBcTierChartSlide(venues, range){
-  if(!range || !range.mon || !range.sun) return '';
-  if(range.mon > '2026-12-06' || range.sun < '2026-12-04') return '';
-  var hasAll = _FLASH_BC_DATES.every(function(d){ return !!_flashBcTierCache[d]; });
-  if(!hasAll) _flashBcLoadNightData();
+function flashWeekTierGraphSlide(venues, range){
+  if(!venues || !venues.length) return '';
+  _flashLoadWeekNightData(venues);
+  var order = ['MILA Lounge','Casa Neos Lounge','Casa Neos Beach Club'];
+  var byV = {};
+  venues.forEach(function(v){ if(v && v.venue) byV[v.venue]=v; });
 
-  var bcVenue = (venues||[]).filter(function(v){ return v && v.venue==='Casa Neos Beach Club'; })[0];
-  var feeByDate = {};
-  if(bcVenue && bcVenue.shows){
-    bcVenue.shows.forEach(function(sh){ if(sh && sh.date) feeByDate[sh.date] = sh.fee; });
-  }
-
-  var days = _FLASH_BC_DATES.map(function(d){ return _flashBcDayMetrics(d, feeByDate[d]); });
-
-  /* Build 3-day total average across all 3 performances */
-  var avgByTier = {};
-  var sumFvP = 0, sumFvT = 0, sumTsS = 0, sumTsT = 0;
-  _FLASH_BC_TIERS.forEach(function(t){
-    var minSum = 0, minN = 0, fvP = 0, fvT = 0, tsS = 0, tsT = 0;
-    days.forEach(function(day){
-      var m = day.byTier[t];
-      if(!m) return;
-      if(m.min > 0){ minSum += m.min; minN++; }
-      fvP += m.fvP; fvT += m.fvT; tsS += m.tsS; tsT += m.tsT;
-    });
-    avgByTier[t] = {
-      min: minN ? minSum / minN : 0,
-      fvAvg: fvT > 0 ? fvP / fvT : 0,
-      toastAvg: tsT > 0 ? tsS / tsT : 0
-    };
-    sumFvP += fvP; sumFvT += fvT; sumTsS += tsS; sumTsT += tsT;
+  var panels = order.map(function(vn){
+    return _flashVenueTierStats(byV[vn] || {venue:vn, shows:[]});
   });
-
-  /* Shared Y-axis max across all 4 panels */
-  var rawMax = 0;
-  days.forEach(function(day){
-    _FLASH_BC_TIERS.forEach(function(t){
-      var m = day.byTier[t];
-      if(!m) return;
-      rawMax = Math.max(rawMax, m.min||0, m.fvAvg||0, m.toastAvg||0);
-    });
-  });
-  var maxY = Math.max(20000, Math.ceil((rawMax * 1.12) / 10000) * 10000);
 
   var cardsHtml = '';
-  days.forEach(function(day){
-    var lbl = (_FLASH_BC_LABELS[day.date] || day.date) + (day.dj ? ' \u00b7 ' + day.dj : '');
-    var sub = 'FV avg $' + _flashBcFmtK(day.avgFv) + ' \u00b7 Toast avg $' + _flashBcFmtK(day.avgToast);
+  panels.forEach(function(p){
+    var rawMax = 0;
+    p.tiers.forEach(function(t){ rawMax = Math.max(rawMax, t.rule||0, t.setup||0, t.fvSold||0, t.toast||0); });
+    var maxY = Math.max(5000, Math.ceil((rawMax * 1.15) / 5000) * 5000);
+    var sub = 'FV sold $'+_flashBcFmtK(p.overall.fvSold)+' \u00b7 Toast $'+_flashBcFmtK(p.overall.toast);
     cardsHtml += '<div class="fl-bc-card">'
-      + '<div class="fl-bc-chd"><span class="fl-bc-ctitle" title="'+_escHtml(lbl)+'">'+_escHtml(lbl)+'</span>'
-      + '<span class="fl-bc-csub">'+(hasAll ? sub : 'Loading\u2026')+'</span></div>'
-      + _flashBcChartSvg(day.byTier, maxY)
+      + '<div class="fl-bc-chd"><span class="fl-bc-ctitle">'+_escHtml(p.venue)+'</span>'
+      + '<span class="fl-bc-csub">'+(p.tiers.length?sub:'No tier data')+'</span></div>'
+      + (p.tiers.length ? _flash4BarSvg(p.tiers, maxY) : '<div style="padding:32px;text-align:center;color:#94a3b8;font-size:11px">No shows with tier data this week.</div>')
       + '</div>';
   });
-  var avgSub = 'FV avg $' + _flashBcFmtK(sumFvT>0?sumFvP/sumFvT:0) + ' \u00b7 Toast avg $' + _flashBcFmtK(sumTsT>0?sumTsS/sumTsT:0);
+
+  /* 4th panel: All 3 Locations comparison (overall avg per table) */
+  var locItems = panels.map(function(p){
+    var shortV = p.venue==='Casa Neos Beach Club' ? 'CN Beach' : (p.venue==='Casa Neos Lounge' ? 'CN Lounge' : 'MILA');
+    return { name: shortV, rule: p.overall.rule, setup: p.overall.setup, fvSold: p.overall.fvSold, toast: p.overall.toast };
+  });
+  var locMax = 0;
+  locItems.forEach(function(t){ locMax = Math.max(locMax, t.rule||0, t.setup||0, t.fvSold||0, t.toast||0); });
+  var locMaxY = Math.max(5000, Math.ceil((locMax * 1.15) / 5000) * 5000);
   cardsHtml += '<div class="fl-bc-card avg">'
-    + '<div class="fl-bc-chd"><span class="fl-bc-ctitle">3-Day Total Average \u00b7 Beach Club</span>'
-    + '<span class="fl-bc-csub">'+(hasAll ? avgSub : 'Loading\u2026')+'</span></div>'
-    + _flashBcChartSvg(avgByTier, maxY)
+    + '<div class="fl-bc-chd"><span class="fl-bc-ctitle">All 3 Locations \u00b7 Weekly Avg / Table</span>'
+    + '<span class="fl-bc-csub">4-column comparison</span></div>'
+    + _flash4BarSvg(locItems, locMaxY)
     + '</div>';
 
+  var sub = (typeof _fmtVipWeekLabel==='function')?_fmtVipWeekLabel(typeof _vipWeekOffset!=='undefined'?_vipWeekOffset:0):'';
   return '<div class="bp-page bp-deck mr-fill">'
     + '<div class="bp-deck-hd"><div>'
-    + '<div class="bp-deck-kicker">Casa Neos Beach Club \u00b7 Art Basel 3-Day Comparison</div>'
-    + '<b>Tier Pricing: Minimum vs FourVenues Sold vs Toast Actual</b>'
-    + '<em>Fri Dec 4 \u2013 Sun Dec 6, 2026 \u00b7 Average per table by tier</em>'
+    + '<div class="bp-deck-kicker">All 3 Locations \u00b7 Weekly Tier Pricing Comparison</div>'
+    + '<b>Avg per Tier: ROI Target vs FourVenues Setup vs FV Sold vs Toast Actual</b>'
+    + '<em>'+_escHtml(sub)+'</em>'
     + '</div><img src="assets/rdg-logo.png" alt="RDG"></div>'
     + '<div class="bp-deck-body"><div class="fl-bc-wrap">'
     + '<div class="fl-bc-legend"><div class="fl-bc-keys">'
-    + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#94a3b8"></i>Minimum / table</span>'
-    + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#c8963e"></i>FourVenues Avg Sold / table</span>'
-    + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#16a34a"></i>Toast Actual Avg / table</span>'
-    + '</div><span class="fl-bc-note">Same-owner multi-table bookings joined \u00b7 Weighted average per sold table across VIP tiers</span></div>'
+    + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#eab308"></i>ROI Target</span>'
+    + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#3b82f6"></i>FourVenues Setup</span>'
+    + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#d97706"></i>FourVenues Sold</span>'
+    + '<span class="fl-bc-key"><i class="fl-bc-dot" style="background:#16a34a"></i>Toast Actual</span>'
+    + '</div><span class="fl-bc-note">Average per table by tier across the week \u00b7 Same-owner tables joined</span></div>'
     + '<div class="fl-bc-grid">'+cardsHtml+'</div>'
     + '</div></div></div>';
 }
@@ -982,7 +1009,7 @@ function renderVIP(venueIdx){
     h += '</div>';
   });
 
-  var bcTierSlide = flashBcTierChartSlide(venues, range);
+  var bcTierSlide = flashWeekTierGraphSlide(venues, range);
   if(bcTierSlide) h += '<div class="flash-slide" id="flashBcTierGraphHost">'+bcTierSlide+'</div>';
 
   var fvRecapSlide = flashFvRecapSlide(venues, range);

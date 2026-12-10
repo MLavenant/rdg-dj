@@ -7304,7 +7304,7 @@ function openFvRoiModal(venue, ds, idx){
         var nm=String(tp.name||'').trim().toUpperCase();
         if(!nm) return;
         var pr=tp.suggested!=null?+tp.suggested:(tp.minimum!=null?+tp.minimum:0);
-        var cnt=+tp.tables||+tp.count||0;
+        var cnt=Array.isArray(tp.tables)?tp.tables.length:(+tp.tables||+tp.count||0);
         ruleByTier[nm]={name:tp.name, price:pr, tables:cnt, total:pr*cnt};
         if(tierOrder.indexOf(nm)<0) tierOrder.push(nm);
       });
