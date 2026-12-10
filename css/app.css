@@ -3448,5 +3448,12 @@ th.sc-roi-tgt{background:#fef9c3!important;color:#854d0e!important}
 .nd-wk-chart-wrap{overflow-x:auto}
 .nd-wk-svg{width:100%;max-height:240px;display:block}
 .nd-wk-empty{padding:24px;text-align:center;font-size:12px;color:#94a3b8}
+.nd-subtabs{display:inline-flex;gap:4px;padding:4px;border-radius:10px;background:#e2e8f0;margin-bottom:14px}
+.nd-subtab{border:0;background:transparent;padding:7px 16px;border-radius:8px;font:inherit;font-size:12.5px;font-weight:800;color:#475569;cursor:pointer}
+.nd-subtab.on{background:#fff;color:#0b2e40;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.nd-wk-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}
+.nd-wk-tbl th{text-align:right;padding:7px 8px;background:#f8fafc;border-bottom:2px solid #e2e8f0;font-size:10.5px;text-transform:uppercase;color:#475569;font-weight:800}
+.nd-wk-tbl th:first-child,.nd-wk-tbl td:first-child{text-align:left}
+.nd-wk-tbl td{text-align:right;padding:7px 8px;border-bottom:1px solid #f1f5f9;font-variant-numeric:tabular-nums}
 
 

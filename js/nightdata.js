@@ -15,6 +15,7 @@ var _ndMonth='all';
 var _ndYear=null;         /* null = follow the year pills */
 var _ndAllVenues=false;
 var _ndWeek=null;         /* 1..53, Week 1 = first week of January */
+var _ndTab='summary';     /* 'summary' | 'details' */
 var _ndLoading=false;
 var _ndFreezeAt=0;
 
@@ -383,6 +384,7 @@ function ndSetMonth(v){ _ndMonth=v; renderData(); }
 function ndSetYear(v){ _ndYear=(v==='all')?'all':+v; _ndWeek=null; renderData(); }
 function ndSetAll(on){ _ndAllVenues=!!on; renderData(); }
 function ndSetWeek(w){ _ndWeek=+w||1; renderData(true); }
+function ndSetTab(t){ _ndTab=(t==='details')?'details':'summary'; renderData(true); }
 
 /* Week 1 = first week of January (Jan 1..Jan 7, then 7-day blocks through Week 53) */
 function ndWeekRange(yr, wk){
@@ -406,16 +408,16 @@ function ndWeekFmtK(v){
   if(n>=1000) return (Math.round(n/100)/10)+'k';
   return String(Math.round(n));
 }
-function ndWeekChartHtml(weekRows){
-  if(!weekRows.length) return '<div class="nd-wk-empty">No performances saved for this week.</div>';
-  var W = Math.max(640, weekRows.length * 155 + 60), H = 220, padL = 48, padR = 16, padT = 22, padB = 46;
+function ndWeekTierChartHtml(tierStats){
+  if(!tierStats.length) return '<div class="nd-wk-empty">No tier data saved for this week.</div>';
+  var W = Math.max(640, tierStats.length * 125 + 60), H = 225, padL = 48, padR = 16, padT = 22, padB = 34;
   var plotW = W - padL - padR, plotH = H - padT - padB;
   var rawMax = 0;
-  weekRows.forEach(function(x){
-    rawMax = Math.max(rawMax, x.bsT||0, x.fvSet||0, x.fvSold||0, x.toast||0);
+  tierStats.forEach(function(x){
+    rawMax = Math.max(rawMax, x.rule||0, x.fvSet||0, x.fvSold||0, x.toast||0);
   });
-  var stepBase = rawMax > 200000 ? 100000 : (rawMax > 50000 ? 25000 : 10000);
-  var maxY = Math.max(10000, Math.ceil((rawMax * 1.15) / stepBase) * stepBase);
+  var stepBase = rawMax > 40000 ? 10000 : (rawMax > 10000 ? 5000 : 1000);
+  var maxY = Math.max(2000, Math.ceil((rawMax * 1.15) / stepBase) * stepBase);
   var svg = '<svg class="nd-wk-svg" viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg">';
   for(var g=0; g<=4; g++){
     var val = (maxY / 4) * g;
@@ -423,13 +425,13 @@ function ndWeekChartHtml(weekRows){
     svg += '<line x1="'+padL+'" y1="'+y.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+y.toFixed(1)+'" stroke="#e2e8f0" stroke-width="1"/>';
     svg += '<text x="'+(padL-6)+'" y="'+(y+3).toFixed(1)+'" text-anchor="end" font-size="10" fill="#64748b">$'+ndWeekFmtK(val)+'</text>';
   }
-  var n = weekRows.length;
+  var n = tierStats.length;
   var grpW = plotW / n;
-  var barW = Math.min(22, Math.max(10, (grpW - 22) / 4));
+  var barW = Math.min(20, Math.max(10, (grpW - 22) / 4));
   var gap = 3;
   var colors = ['#eab308','#3b82f6','#d97706','#16a34a'];
-  weekRows.forEach(function(it, idx){
-    var vals = [it.bsT||0, it.fvSet||0, it.fvSold||0, it.toast||0];
+  tierStats.forEach(function(it, idx){
+    var vals = [it.rule||0, it.fvSet||0, it.fvSold||0, it.toast||0];
     var cx = padL + grpW * idx + grpW / 2;
     var startX = cx - (barW * 4 + gap * 3) / 2;
     vals.forEach(function(v, bi){
@@ -441,11 +443,7 @@ function ndWeekChartHtml(weekRows){
         svg += '<text x="'+(bx+barW/2).toFixed(1)+'" y="'+(by-4).toFixed(1)+'" text-anchor="middle" font-size="8.5" font-weight="700" fill="#334155">$'+ndWeekFmtK(v)+'</text>';
       }
     });
-    var djLbl = String(it.dj||'Show');
-    if(djLbl.length > 18) djLbl = djLbl.slice(0,17)+'\u2026';
-    var subLbl = it.date.slice(5) + ' \u00b7 Fee ' + ndMoney(it.fee) + (it.roiT?(' \u00b7 '+ndX(it.roiT)):'');
-    svg += '<text x="'+cx.toFixed(1)+'" y="'+(H-24)+'" text-anchor="middle" font-size="10" font-weight="800" fill="#0b2e40">'+ndEsc(djLbl)+'</text>';
-    svg += '<text x="'+cx.toFixed(1)+'" y="'+(H-10)+'" text-anchor="middle" font-size="9" fill="#64748b">'+ndEsc(subLbl)+'</text>';
+    svg += '<text x="'+cx.toFixed(1)+'" y="'+(H-12)+'" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0b2e40">'+ndEsc(it.tier)+'</text>';
   });
   svg += '</svg>';
   return '<div class="nd-wk-chart-wrap">'+svg+'</div>';
@@ -477,63 +475,148 @@ function renderData(skipLoad){
     _ndLastRows=rows; _ndLastTiers=tiers;
     var colspan=10+tiers.length+4;
 
-    /* Interactive Week Selector Summary + Visual Graph (Week 1 = first week of January) */
-    var effYr = (yr && yr!=='all') ? +yr : +(ndToday().slice(0,4));
-    if(_ndWeek==null){
-      var recentD = (rows[0] && rows[0].date) ? rows[0].date : ndShift(ndToday(), -7);
-      _ndWeek = ndWeekOfDate(recentD);
-    }
-    var wkRng = ndWeekRange(effYr, _ndWeek);
-    var wkOpts = '';
-    for(var w=1; w<=53; w++){
-      var wr = ndWeekRange(effYr, w);
-      wkOpts += '<option value="'+w+'"'+(_ndWeek===w?' selected':'')+'>Week '+w+' ('+wr.from.slice(5)+' \u2192 '+wr.to.slice(5)+')</option>';
-    }
-    var wkRows = [];
-    var wkFee=0, wkBsT=0, wkFvSet=0, wkFvSold=0, wkToast=0;
-    venues.forEach(function(v){
-      var mp=maps[v]||{};
-      Object.keys(mp).forEach(function(k){
-        var rec=mp[k]; if(!rec||!rec.date||rec.date<wkRng.from||rec.date>wkRng.to) return;
-        var rObj=ndBuildRow({venue:v, date:rec.date, rec:rec});
-        var fs=(typeof getFvRateSetup==='function')?getFvRateSetup(v, rec.date):null;
-        var fvSet=(fs&&fs.totalSetup>0)?+fs.totalSetup:0;
-        var fvSold=(rObj.fvPrice>0)?+rObj.fvPrice:0;
-        var toastA=(rObj.bsA>0)?+rObj.bsA:0;
-        var bsT=(rObj.bsT>0)?+rObj.bsT:0;
-        var fee=(rObj.fee>0)?+rObj.fee:0;
-        wkFee+=fee; wkBsT+=bsT; wkFvSet+=fvSet; wkFvSold+=fvSold; wkToast+=toastA;
-        wkRows.push({venue:v, date:rec.date, dj:rObj.dj||'-', fee:fee, roiT:rObj.roiT, bsT:bsT, fvSet:fvSet, fvSold:fvSold, toast:toastA});
-      });
-    });
-    wkRows.sort(function(a,b){ return a.date<b.date?-1:(a.date>b.date?1:0); });
-    var wkRoiT = wkFee>0 && wkBsT>0 ? (wkBsT/wkFee) : null;
-    var wkFvRoi = wkFee>0 && wkFvSet>0 ? (wkFvSet/wkFee) : null;
-    var wkActRoi = wkFee>0 && wkToast>0 ? (wkToast/wkFee) : null;
+    /* Sub-module tabs: Summary (default) | Details */
+    var h = '<div class="nd-subtabs">'
+      + '<button type="button" class="nd-subtab'+(_ndTab==='summary'?' on':'')+'" onclick="ndSetTab(\'summary\')">Summary</button>'
+      + '<button type="button" class="nd-subtab'+(_ndTab==='details'?' on':'')+'" onclick="ndSetTab(\'details\')">Details</button>'
+      + '</div>';
 
-    var h='<div class="nd-wk-box">'
-      +'<div class="nd-wk-hd">'
-        +'<div class="nd-wk-title"><b>Weekly Performance Summary</b><span>'+effYr+' \u00b7 '+wkRows.length+' performance'+(wkRows.length===1?'':'s')+'</span></div>'
-        +'<div class="nd-wk-ctl">'
-          +'<label style="font-size:11px;font-weight:700;color:#475569">Select Week</label>'
-          +'<select onchange="ndSetWeek(this.value)">'+wkOpts+'</select>'
+    if(_ndTab==='summary'){
+      /* Interactive Week Selector Summary + Average Per Tier Graph (Week 1 = first week of January) */
+      var effYr = (yr && yr!=='all') ? +yr : +(ndToday().slice(0,4));
+      if(_ndWeek==null){
+        var recentD = (rows[0] && rows[0].date) ? rows[0].date : ndShift(ndToday(), -7);
+        _ndWeek = ndWeekOfDate(recentD);
+      }
+      var wkRng = ndWeekRange(effYr, _ndWeek);
+      var wkOpts = '';
+      for(var w=1; w<=53; w++){
+        var wr = ndWeekRange(effYr, w);
+        wkOpts += '<option value="'+w+'"'+(_ndWeek===w?' selected':'')+'>Week '+w+' ('+wr.from.slice(5)+' \u2192 '+wr.to.slice(5)+')</option>';
+      }
+      var wkN = 0, wkFee=0, wkBsT=0, wkFvSet=0, wkFvSold=0, wkToast=0;
+      var tAcc = {}, tOrder = [];
+      venues.forEach(function(v){
+        var mp=maps[v]||{};
+        Object.keys(mp).forEach(function(k){
+          var rec=mp[k]; if(!rec||!rec.date||rec.date<wkRng.from||rec.date>wkRng.to) return;
+          var rObj=ndBuildRow({venue:v, date:rec.date, rec:rec});
+          var fs=(typeof getFvRateSetup==='function')?getFvRateSetup(v, rec.date):null;
+          var fvSet=(fs&&fs.totalSetup>0)?+fs.totalSetup:0;
+          var fvSold=(rObj.fvPrice>0)?+rObj.fvPrice:0;
+          var toastA=(rObj.bsA>0)?+rObj.bsA:0;
+          var bsT=(rObj.bsT>0)?+rObj.bsT:0;
+          var fee=(rObj.fee>0)?+rObj.fee:0;
+          wkN++; wkFee+=fee; wkBsT+=bsT; wkFvSet+=fvSet; wkFvSold+=fvSold; wkToast+=toastA;
+
+          /* Accumulate per-tier averages across the week's performances */
+          var ruleBy = {};
+          if(typeof calcTierPricesForShow==='function'){
+            try{
+              var priced = calcTierPricesForShow(v, rec.date, fee);
+              ((priced&&priced.tiers)||[]).forEach(function(tp){
+                var nm = String(tp.name||'').trim().toUpperCase();
+                var pr = tp.suggested!=null ? +tp.suggested : (tp.minimum!=null ? +tp.minimum : 0);
+                if(nm && pr>0) ruleBy[nm] = pr;
+              });
+            }catch(e){}
+          }
+          var setupTiers = (fs && fs.tiers) || {};
+          var fvBy = rObj.fvTiers || {};
+          var tsBy = rObj.tiers || {};
+          var seen = {};
+          function touchT(raw){
+            var nm = String(raw||'').trim().toUpperCase();
+            if(!nm || ndSkipTier(v, raw)) return;
+            seen[nm] = 1;
+            if(!tAcc[nm]){ tAcc[nm] = {ruleSum:0, ruleN:0, setSum:0, setN:0, fvP:0, fvT:0, tsS:0, tsT:0}; tOrder.push(nm); }
+          }
+          Object.keys(ruleBy).forEach(touchT);
+          Object.keys(setupTiers).forEach(touchT);
+          Object.keys(fvBy).forEach(touchT);
+          Object.keys(tsBy).forEach(touchT);
+          Object.keys(seen).forEach(function(nm){
+            var a = tAcc[nm];
+            var rPr = ruleBy[nm] || 0;
+            if(!rPr) Object.keys(fvBy).forEach(function(fk){ if(fk.toUpperCase()===nm && fvBy[fk].min>0) rPr=+fvBy[fk].min; });
+            if(rPr>0){ a.ruleSum+=rPr; a.ruleN++; }
+            var sPr = 0;
+            Object.keys(setupTiers).forEach(function(sk){ if(sk.toUpperCase()===nm && setupTiers[sk].price>0) sPr=+setupTiers[sk].price; });
+            if(sPr>0){ a.setSum+=sPr; a.setN++; }
+            Object.keys(fvBy).forEach(function(fk){
+              if(fk.toUpperCase()===nm){ var f=fvBy[fk]||{}; if(+f.tables>0){ a.fvP+=(+f.price||0); a.fvT+=(+f.tables||0); } }
+            });
+            Object.keys(tsBy).forEach(function(tk){
+              if(tk.toUpperCase()===nm){ var s=tsBy[tk]||{}; var st=+s.soldTables||+s.sold||0; if(st>0){ a.tsS+=(+s.totalSales||+s.sales||0); a.tsT+=st; } }
+            });
+          });
+        });
+      });
+
+      var tierStats = tOrder.map(function(nm){
+        var a = tAcc[nm];
+        return {
+          tier: nm,
+          rule: a.ruleN ? a.ruleSum/a.ruleN : 0,
+          fvSet: a.setN ? a.setSum/a.setN : 0,
+          fvSold: a.fvT ? a.fvP/a.fvT : 0,
+          toast: a.tsT ? a.tsS/a.tsT : 0,
+          fvTables: a.fvT,
+          toastTables: a.tsT
+        };
+      });
+      var wkRoiT = wkFee>0 && wkBsT>0 ? (wkBsT/wkFee) : null;
+      var wkFvRoi = wkFee>0 && wkFvSet>0 ? (wkFvSet/wkFee) : null;
+      var wkActRoi = wkFee>0 && wkToast>0 ? (wkToast/wkFee) : null;
+
+      h += '<div class="nd-wk-box">'
+        +'<div class="nd-wk-hd">'
+          +'<div class="nd-wk-title"><b>Weekly Average Per Tier</b><span>'+effYr+' \u00b7 '+wkN+' performance'+(wkN===1?'':'s')+'</span></div>'
+          +'<div class="nd-wk-ctl">'
+            +'<label style="font-size:11px;font-weight:700;color:#475569">Select Week</label>'
+            +'<select onchange="ndSetWeek(this.value)">'+wkOpts+'</select>'
+          +'</div>'
         +'</div>'
-      +'</div>'
-      +'<div class="nd-wk-kpis">'
-        +'<div class="nd-wk-kpi"><span>DJ Fees</span><b>'+ndMoney(wkFee)+'</b></div>'
-        +'<div class="nd-wk-kpi ylw"><span>ROI Tgt Set</span><b>'+ndMoney(wkBsT)+'</b><em>'+(wkRoiT?ndX(wkRoiT):'\u2014')+'</em></div>'
-        +'<div class="nd-wk-kpi blu"><span>FourVenues Target</span><b>'+(wkFvSet>0?ndMoney(wkFvSet):'\u2014')+'</b><em>'+(wkFvRoi?ndX(wkFvRoi):'\u2014')+'</em></div>'
-        +'<div class="nd-wk-kpi org"><span>FourVenues Sold</span><b>'+(wkFvSold>0?ndMoney(wkFvSold):'\u2014')+'</b></div>'
-        +'<div class="nd-wk-kpi grn"><span>Toast Actual</span><b>'+(wkToast>0?ndMoney(wkToast):'\u2014')+'</b><em>'+(wkActRoi?ndX(wkActRoi):'\u2014')+'</em></div>'
-      +'</div>'
-      +'<div class="nd-wk-legend">'
-        +'<span><i style="background:#eab308"></i>ROI Tgt Set</span>'
-        +'<span><i style="background:#3b82f6"></i>FourVenues Target</span>'
-        +'<span><i style="background:#d97706"></i>FourVenues Sold</span>'
-        +'<span><i style="background:#16a34a"></i>Toast Actual</span>'
-      +'</div>'
-      +ndWeekChartHtml(wkRows)
-      +'</div>';
+        +'<div class="nd-wk-kpis">'
+          +'<div class="nd-wk-kpi"><span>DJ Fees</span><b>'+ndMoney(wkFee)+'</b></div>'
+          +'<div class="nd-wk-kpi ylw"><span>ROI Tgt Set</span><b>'+ndMoney(wkBsT)+'</b><em>'+(wkRoiT?ndX(wkRoiT):'\u2014')+'</em></div>'
+          +'<div class="nd-wk-kpi blu"><span>FourVenues Target</span><b>'+(wkFvSet>0?ndMoney(wkFvSet):'\u2014')+'</b><em>'+(wkFvRoi?ndX(wkFvRoi):'\u2014')+'</em></div>'
+          +'<div class="nd-wk-kpi org"><span>FourVenues Sold</span><b>'+(wkFvSold>0?ndMoney(wkFvSold):'\u2014')+'</b></div>'
+          +'<div class="nd-wk-kpi grn"><span>Toast Actual</span><b>'+(wkToast>0?ndMoney(wkToast):'\u2014')+'</b><em>'+(wkActRoi?ndX(wkActRoi):'\u2014')+'</em></div>'
+        +'</div>'
+        +'<div class="nd-wk-legend">'
+          +'<span><i style="background:#eab308"></i>ROI Tgt Set (Avg / tbl)</span>'
+          +'<span><i style="background:#3b82f6"></i>FourVenues Target (Avg / tbl)</span>'
+          +'<span><i style="background:#d97706"></i>FourVenues Sold (Avg / tbl)</span>'
+          +'<span><i style="background:#16a34a"></i>Toast Actual (Avg / tbl)</span>'
+        +'</div>'
+        +ndWeekTierChartHtml(tierStats);
+
+      if(tierStats.length){
+        h += '<table class="nd-wk-tbl"><thead><tr>'
+          +'<th>Tier</th><th style="background:#fef9c3;color:#854d0e">ROI Tgt Avg</th><th>FV Target Avg</th><th>FV Sold Avg</th><th>Toast Actual Avg</th><th>Toast vs Target</th><th>Tables Sold</th>'
+          +'</tr></thead><tbody>';
+        tierStats.forEach(function(ts){
+          var baseT = ts.fvSet || ts.rule || 0;
+          var diff = (ts.toast>0 && baseT>0) ? (ts.toast - baseT) : null;
+          var dCls = diff==null ? '' : (diff>=0 ? 'nd-c-ok' : 'nd-c-bad');
+          h += '<tr>'
+            +'<td><b>'+ndEsc(ts.tier)+'</b></td>'
+            +'<td style="background:#fefce8">'+(ts.rule>0?ndMoney(ts.rule):'\u2014')+'</td>'
+            +'<td>'+(ts.fvSet>0?ndMoney(ts.fvSet):'\u2014')+'</td>'
+            +'<td>'+(ts.fvSold>0?ndMoney(ts.fvSold):'\u2014')+'</td>'
+            +'<td><b>'+(ts.toast>0?ndMoney(ts.toast):'\u2014')+'</b></td>'
+            +'<td class="'+dCls+'">'+(diff==null?'\u2014':((diff>=0?'+':'\u2212')+ndMoney(Math.abs(diff))))+'</td>'
+            +'<td>'+(ts.toastTables||ts.fvTables||0)+'</td>'
+            +'</tr>';
+        });
+        h += '</tbody></table>';
+      }
+      h += '</div>';
+      host.innerHTML = h;
+      return;
+    }
+
     if(!rows.length){
       host.innerHTML=h+'<div class="empty">No nights for this selection.</div>';
       return;
