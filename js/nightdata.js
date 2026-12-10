@@ -678,7 +678,7 @@ function ndExportFullTablesCsv(venueFilter, btn){
     fetch(ND_DB_URL+'/nightDetail.json').then(function(r){ return r.ok?r.json():{}; }).catch(function(){ return {}; })
   ]).then(function(res){
     var vMaps=res[0], allDet=res[1]||{};
-    var head=['Location','Date','DJ Name','DJ Fees','ROI Tgt Set','Table','Tier','FourVenues Target','FourVenues Sold','Sold On','Days Ahead','Toast Actual','Joined Tables'];
+    var head=['Location','Date','DJ Name','DJ Fees','ROI Tgt Set','Table','Tier','Status','FourVenues Target','FourVenues Sold','Sold On','Days Ahead','Toast Actual','Joined Tables'];
     var out=[head];
     venues.forEach(function(v, vi){
       var mp=vMaps[vi]||{};
@@ -690,35 +690,68 @@ function ndExportFullTablesCsv(venueFilter, btn){
         var tt=(det.toast&&det.toast.tableTier)||{}, ts=(det.toast&&det.toast.tables)||{};
         var bookings=(det.fv&&det.fv.bookings)||[];
         var byTable={};
+        /* Seed every table on the floor plan so unsold tables appear explicitly with $0. */
+        if(typeof calcTierPricesForShow==='function'){
+          try{
+            var priced=calcTierPricesForShow(v, rec.date, row.fee);
+            ((priced&&priced.tiers)||[]).forEach(function(tp){
+              var tr=tp.name||'Other';
+              if(ndSkipTier(v, tr)) return;
+              var pr=tp.suggested!=null?+tp.suggested:(tp.minimum!=null?+tp.minimum:null);
+              (Array.isArray(tp.tables)?tp.tables:[]).forEach(function(tbl){
+                var sid=String(tbl).trim();
+                if(sid && !byTable[sid]) byTable[sid]={t:sid, tier:tr, ruleMin:pr, toast:null, fv:null, created:'', joined:''};
+              });
+            });
+          }catch(e){}
+        }
         Object.keys(ts).forEach(function(t){
           if(ndSkipTier(v, tt[t]||'Other')) return;
-          byTable[t]={t:t, tier:tt[t]||'Other', toast:+ts[t], fv:null, created:'', joined:''};
+          var o=byTable[t]||(byTable[t]={t:t, tier:tt[t]||'Other', ruleMin:null, toast:null, fv:null, created:'', joined:''});
+          o.toast=+ts[t];
+          if(!o.tier || o.tier==='Other') o.tier=tt[t]||'Other';
         });
-        bookings.forEach(function(b){
-          if(!(b.status&&/accepted|not-?completed/i.test(String(b.status).replace(/_/g,'-')))) return;
+        /* Group countable FV bookings by ownerKey (or multi-space booking) so same-owner combos are always joined. */
+        var countable=bookings.filter(function(b){ return b.status&&/accepted|not-?completed/i.test(String(b.status).replace(/_/g,'-')); });
+        var ownerGroups={};
+        countable.forEach(function(b){
+          var gk=b.ownerKey?('o:'+b.ownerKey):('b:'+(b.id||''));
+          if(!ownerGroups[gk]) ownerGroups[gk]={tables:[], fvTotal:0, bookings:[]};
+          ownerGroups[gk].bookings.push(b);
+          ownerGroups[gk].fvTotal+=(+b.price||0);
+          (b.spaces||[]).forEach(function(s){ if(ownerGroups[gk].tables.indexOf(s)<0) ownerGroups[gk].tables.push(s); });
+        });
+        countable.forEach(function(b){
+          var gk=b.ownerKey?('o:'+b.ownerKey):('b:'+(b.id||''));
+          var grp=ownerGroups[gk];
+          var joinedList=(b.joinedTables&&b.joinedTables.length>1)?b.joinedTables:((grp&&grp.tables.length>1)?grp.tables:null);
+          var perTbl=(joinedList && grp && grp.tables.length>1)?(grp.fvTotal/grp.tables.length):(+b.perTable||0);
           (b.spaces||[]).forEach(function(s, i){
             var tr=(b.tiers&&b.tiers[i])||'Other';
             if(!byTable[s] && ndSkipTier(v, tr)) return;
-            var o=byTable[s]||(byTable[s]={t:s, tier:tr, toast:null, fv:null, created:'', joined:''});
-            o.fv=(o.fv||0)+(+b.perTable||0);
+            var o=byTable[s]||(byTable[s]={t:s, tier:tr, ruleMin:null, toast:null, fv:null, created:'', joined:''});
+            o.fv=joinedList?perTbl:((o.fv||0)+perTbl);
             o.created=b.created||o.created||'';
-            if(b.joinedTables && b.joinedTables.length>1) o.joined=b.joinedTables.join('+');
+            if(joinedList) o.joined=joinedList.join('+');
           });
         });
-        Object.keys(byTable).sort().forEach(function(t){
+        Object.keys(byTable).sort(function(a,b){ return String(a).localeCompare(String(b),undefined,{numeric:true}); }).forEach(function(t){
           var o=byTable[t];
           var setPr=null;
           if(fvSetup&&fvSetup.tiers){
             Object.keys(fvSetup.tiers).forEach(function(tk){ if(tk.toUpperCase()===String(o.tier).toUpperCase()) setPr=+fvSetup.tiers[tk].price; });
           }
-          if(setPr==null) setPr=(row.tiers[o.tier]&&row.tiers[o.tier].minPerTable)||(row.fvTiers[o.tier]&&row.fvTiers[o.tier].min)||'';
+          if(setPr==null) setPr=(o.ruleMin!=null?o.ruleMin:((row.tiers[o.tier]&&row.tiers[o.tier].minPerTable)||(row.fvTiers[o.tier]&&row.fvTiers[o.tier].min)||''));
           var soldDate=o.created?String(o.created).slice(0,10):'';
           var lead='';
           if(soldDate && rec.date){
             var diffD=Math.round((new Date(rec.date+'T12:00:00Z')-new Date(soldDate+'T12:00:00Z'))/86400000);
             if(isFinite(diffD)) lead=diffD;
           }
-          out.push([v, rec.date, row.dj||'', row.fee||0, row.bsT||'', o.t, o.tier, setPr, o.fv!=null?ndRound(o.fv,2):'', soldDate, lead, o.toast!=null?ndRound(o.toast,2):'', o.joined]);
+          var hasFv=(o.fv!=null && o.fv>0);
+          var hasToast=(o.toast!=null && o.toast>0);
+          var st=o.joined?'Joined':(hasFv&&hasToast?'Sold':(hasToast?'Walk-in':(hasFv?'FV Only':'Unsold')));
+          out.push([v, rec.date, row.dj||'', row.fee||0, row.bsT||'', o.t, o.tier, st, setPr, o.fv!=null?ndRound(o.fv,2):0, soldDate, lead, o.toast!=null?ndRound(o.toast,2):0, o.joined]);
         });
       });
     });
