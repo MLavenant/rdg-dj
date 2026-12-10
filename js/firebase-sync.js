@@ -1782,6 +1782,23 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
     }
   });
 
+  /* FourVenues live Booking Settings (tier setup prices & floor plan table counts per event). */
+  window._fvRates = null;
+  window.getFvRateSetup = function(venue, date){
+    var m = window._fvRates && window._fvRates.byVenueDate;
+    if(!m || !venue || !date) return null;
+    var bv = m[venue];
+    return (bv && bv[date]) ? bv[date] : null;
+  };
+  window._fbDb.ref('rdg/fvRates').on('value', function(snap){
+    window._fvRates = snap.val() || null;
+    if(window._fbReady){
+      if(typeof _calUiBusy==='function' && _calUiBusy()){ window._calPendingRefresh='go'; return; }
+      if(curView==='calendar') go();
+      else if(curView==='vip' && typeof renderVIP==='function') renderVIP();
+    }
+  });
+
   /* Toast LIVE night-of BS — view removed; keep listener for any residual writes */
   window._liveNight = null;
   window._fbDb.ref('rdg/liveNight').on('value', function(snap){

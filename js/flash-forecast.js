@@ -848,6 +848,109 @@ function flashBcTierChartSlide(venues, range){
     + '</div></div></div>';
 }
 
+/* ========== Weekly Flash — FourVenues Setup vs ROI Target vs Sold vs Toast Recap ========== */
+var _flashFvSoldCache = {};
+var _flashFvSoldLoading = false;
+
+function _flashLoadFvSoldForVenues(venues){
+  if(_flashFvSoldLoading) return;
+  var keys = [];
+  (venues||[]).forEach(function(v){
+    (v.shows||[]).forEach(function(sh){
+      if(!v.venue || !sh || !sh.date) return;
+      var k = String(v.venue+'_'+sh.date).replace(/[^a-zA-Z0-9_-]/g,'_');
+      if(_flashFvSoldCache[k]===undefined && keys.indexOf(k)<0) keys.push(k);
+    });
+  });
+  if(!keys.length) return;
+  _flashFvSoldLoading = true;
+  var base = (typeof ND_DB_URL==='string' && ND_DB_URL) ? ND_DB_URL : 'https://rdg-dj-dashboard-default-rtdb.firebaseio.com';
+  Promise.all(keys.map(function(k){
+    var job = window._fbDb
+      ? window._fbDb.ref('nightData/'+k+'/fv/price').once('value').then(function(s){ return s.val(); })
+      : fetch(base+'/nightData/'+k+'/fv/price.json').then(function(r){ return r.ok?r.json():null; });
+    return job.then(function(val){ _flashFvSoldCache[k] = (val!=null && isFinite(+val)) ? +val : 0; }).catch(function(){ _flashFvSoldCache[k]=0; });
+  })).then(function(){
+    _flashFvSoldLoading = false;
+    var host = document.getElementById('flashFvRecapHost');
+    if(host && typeof curView!=='undefined' && curView==='vip'){
+      var pack = _vipCollectFlashVenues(_vipWeekOffset);
+      var inner = flashFvRecapSlide(pack.venues, pack.range);
+      if(inner){ host.innerHTML = inner; flashFitSlides(); }
+    }
+  });
+}
+
+function flashFvRecapSlide(venues, range){
+  if(!venues || !venues.length) return '';
+  _flashLoadFvSoldForVenues(venues);
+  var order = ['MILA Lounge','Casa Neos Lounge','Casa Neos Beach Club'];
+  var byV = {};
+  venues.forEach(function(v){ if(v && v.venue) byV[v.venue]=v; });
+
+  function fmt$(v){ return (v==null||!isFinite(+v)||+v===0)?'\u2014':'$'+Math.round(+v).toLocaleString(); }
+  function fmtGap(v){
+    if(v==null||!isFinite(+v)) return '\u2014';
+    var cls = v<0 ? 'fv-gap-bad' : 'fv-gap-ok';
+    return '<span class="'+cls+'">'+(v>0?'+':(v<0?'\u2212':''))+'$'+Math.round(Math.abs(v)).toLocaleString()+'</span>';
+  }
+
+  var rows='', totShows=0, totSetup=0, totTarget=0, totSold=0, totToast=0, anySetup=false;
+  order.forEach(function(vn){
+    var v = byV[vn];
+    var shows = (v && v.shows) ? v.shows : [];
+    var nShow=shows.length, vSetup=0, vTarget=0, vSold=0, vToast=0;
+    shows.forEach(function(sh){
+      if(!sh) return;
+      var setup = (typeof getFvRateSetup==='function') ? getFvRateSetup(vn, sh.date) : null;
+      if(setup && setup.totalSetup>0){ vSetup += +setup.totalSetup; anySetup=true; }
+      var tgt = flashShowBsMin(vn, sh);
+      if(tgt>0) vTarget += +tgt;
+      var k = String(vn+'_'+sh.date).replace(/[^a-zA-Z0-9_-]/g,'_');
+      if(_flashFvSoldCache[k]>0) vSold += _flashFvSoldCache[k];
+      if(sh.bsActual!=null && isFinite(+sh.bsActual)) vToast += +sh.bsActual;
+    });
+    totShows+=nShow; totSetup+=vSetup; totTarget+=vTarget; totSold+=vSold; totToast+=vToast;
+    rows += '<tr>'
+      +'<td><b>'+_escHtml(vn)+'</b></td>'
+      +'<td>'+nShow+'</td>'
+      +'<td><b>'+fmt$(vSetup)+'</b></td>'
+      +'<td style="background:#fefce8">'+fmt$(vTarget)+'</td>'
+      +'<td>'+(vSetup>0&&vTarget>0?fmtGap(vSetup-vTarget):'\u2014')+'</td>'
+      +'<td>'+fmt$(vSold)+'</td>'
+      +'<td><b>'+fmt$(vToast)+'</b></td>'
+      +'<td>'+(vToast>0&&vSold>0?fmtGap(vToast-vSold):'\u2014')+'</td>'
+      +'<td>'+(vToast>0&&vTarget>0?fmtGap(vToast-vTarget):'\u2014')+'</td>'
+      +'</tr>';
+  });
+  if(!anySetup && totSold===0) return '';
+  rows += '<tr class="tot">'
+    +'<td>Total (All 3 Locations)</td>'
+    +'<td>'+totShows+'</td>'
+    +'<td>'+fmt$(totSetup)+'</td>'
+    +'<td style="background:#fef9c3">'+fmt$(totTarget)+'</td>'
+    +'<td>'+(totSetup>0&&totTarget>0?fmtGap(totSetup-totTarget):'\u2014')+'</td>'
+    +'<td>'+fmt$(totSold)+'</td>'
+    +'<td>'+fmt$(totToast)+'</td>'
+    +'<td>'+(totToast>0&&totSold>0?fmtGap(totToast-totSold):'\u2014')+'</td>'
+    +'<td>'+(totToast>0&&totTarget>0?fmtGap(totToast-totTarget):'\u2014')+'</td>'
+    +'</tr>';
+
+  var sub = (typeof _fmtVipWeekLabel==='function')?_fmtVipWeekLabel(typeof _vipWeekOffset!=='undefined'?_vipWeekOffset:0):'';
+  return '<div class="bp-page bp-deck mr-fill">'
+    +'<div class="bp-deck-hd"><div>'
+    +'<div class="bp-deck-kicker">Weekly Pricing &amp; Realization Recap \u00b7 All 3 Locations</div>'
+    +'<b>FourVenues Setup vs ROI Target vs FourVenues Sold vs Toast Actual</b>'
+    +'<em>'+_escHtml(sub)+'</em>'
+    +'</div><img src="assets/rdg-logo.png" alt="RDG"></div>'
+    +'<div class="bp-deck-body" style="display:flex;flex-direction:column;justify-content:center">'
+    +'<table class="fl-fv-tbl"><thead><tr>'
+      +'<th>Location</th><th>Shows</th><th>FourVenues Setup</th><th style="background:#854d0e;color:#fef9c3">ROI Target (BS Min)</th><th>Setup vs Target</th><th>FourVenues Sold</th><th>Toast Actual</th><th>Toast vs FV Sold</th><th>Toast vs Target</th>'
+    +'</tr></thead><tbody>'+rows+'</tbody></table>'
+    +'<div style="margin-top:12px;font-size:11px;color:#64748b">FourVenues Setup = live sum of table tier prices set on FourVenues (Channel Manager API). ROI Target = Venue ROI Rules BS minimum. FourVenues Sold = actual reservations booked. Toast Actual = final Bottle Service check total.</div>'
+    +'</div></div>';
+}
+
 function renderVIP(venueIdx){
   if(venueIdx!==undefined) _vipActiveVenue = venueIdx;
 
@@ -881,6 +984,9 @@ function renderVIP(venueIdx){
 
   var bcTierSlide = flashBcTierChartSlide(venues, range);
   if(bcTierSlide) h += '<div class="flash-slide" id="flashBcTierGraphHost">'+bcTierSlide+'</div>';
+
+  var fvRecapSlide = flashFvRecapSlide(venues, range);
+  if(fvRecapSlide) h += '<div class="flash-slide" id="flashFvRecapHost">'+fvRecapSlide+'</div>';
 
   var mtd=(typeof wmActualMonth==='function')?wmActualMonth():null;
   var mtdPack=mtd&&typeof mrPack==='function'?mrPack(mtd):null;

@@ -110,7 +110,8 @@ function renderCal(){
   h+='<th class="sc-fee">'+(phone?'Fees':'Fee')+'</th>';
   h+='<th class="sc-num">BS Target</th>';
   h+='<th class="sc-num">'+(phone?'Actual':'BS Actual')+'</th>';
-  h+='<th class="sc-num">'+(phone?'ROI Target':'ROI Tgt')+'</th>';
+  h+='<th class="sc-num sc-roi-tgt">'+(phone?'ROI Target':'ROI Tgt')+'</th>';
+  h+='<th class="sc-num sc-fv-roi-hd" title="FourVenues ROI = live FourVenues tier setup / DJ Fee. Click to compare tiers.">FV ROI</th>';
   h+='<th class="sc-num">'+(phone?'ROI Actual':'ROI Act')+'</th>';
   h+='<th class="sc-sep" title="Prior-year comparison"></th>';
   h+='<th class="sc-py sc-py-hd" title="Same weekday last year — not a second booking">'+(phone?'PY':'Last year DJ')+'</th>';
@@ -150,7 +151,7 @@ function renderCal(){
       h+='<td class="sc-date-cell">'+dateStr+(isToday&&!phone?'<span class="sc-today-badge"> Today</span>':'')+'</td>';
       h+='<td class="sc-empty-day"><button type="button" class="sc-add-inline" data-action="addShow" data-ds="'+ds+'">+ Add show</button></td>';
       if(!phone) h+=_vipCellHtml(null, -1, '', pyMap[ds]||pyBlank);
-      h+='<td colspan="'+(phone?6:(finCol?8:7))+'" class="sc-empty-day"></td>';
+      h+='<td colspan="'+(phone?7:(finCol?9:8))+'" class="sc-empty-day"></td>';
       h+='<td class="sc-sep"></td>';
       /* Show prior-year match on empty days so planners still see last year's lineup */
       h+=_pyCellsHtml(pyMap[ds]||pyBlank);
@@ -211,7 +212,14 @@ function renderCal(){
         h+='<td class="sc-num '+bCls+'"'+(tSty?' style="'+tSty+'"':'')+'><b>'+$k(r.bs_a)+'</b>'
           +(bCls?'<div class="sc-beat-icon">'+bsToneIcon(bCls)+'</div>':'')+'</td>';
         var pastRoi=typeof isPastPerformanceDate==='function' && isPastPerformanceDate(r.d);
-        h+='<td class="sc-num"'+(pastRoi?' data-action="editPastRoi" data-show-idx="'+idx+'" data-uid="'+showUid+'"':'')+'>'+rx1(roiT)+'</td>';
+        h+='<td class="sc-num sc-roi-tgt"'+(pastRoi?' data-action="editPastRoi" data-show-idx="'+idx+'" data-uid="'+showUid+'"':'')+'>'+rx1(roiT)+'</td>';
+        var fvSetup=(typeof getFvRateSetup==='function')?getFvRateSetup(curV, ds):null;
+        var fvRoi=(fvSetup && fvSetup.totalSetup>0 && fee>0)?(fvSetup.totalSetup/fee):null;
+        var fvLow=(fvRoi!=null && roiT>0 && fvRoi<roiT);
+        var fvOk=(fvRoi!=null && roiT>0 && fvRoi>=roiT);
+        h+='<td class="sc-num sc-fv-roi'+(fvLow?' sc-fv-low':(fvOk?' sc-fv-ok':''))+'"'
+          +(fvSetup?' onclick="event.stopPropagation();openFvRoiModal(\''+curV.replace(/'/g,"\\'")+'\',\''+ds+'\','+idx+')" style="cursor:pointer" title="FourVenues setup $'+Number(fvSetup.totalSetup||0).toLocaleString()+' ('+fvSetup.totalTables+' tbl) · Click to compare tiers vs ROI Target"':'')
+          +'>'+(fvRoi!=null?('<b>'+rx1(fvRoi)+'</b>'):(fvSetup?('<span style="font-size:10px;color:#64748b">'+$k(fvSetup.totalSetup)+'</span>'):'\u2014'))+'</td>';
         h+='<td class="sc-num '+rCls+'"'+(tSty?' style="'+tSty+'"':'')+'><b>'+rx(r.roi_a)+'</b>'
           +(rCls?'<div class="sc-beat-icon">'+roiToneIcon(rCls)+'</div>':'')+'</td>';
         if(ri===0){
@@ -7273,4 +7281,101 @@ function buildVipFromSched(mon, sun) {
   Object.keys(venueMap).forEach(function(vn){ if(order.indexOf(vn)<0) result.push(venueMap[vn]); });
   return result;
 }
+
+/* ---- FourVenues ROI vs ROI Target tier comparison modal ---- */
+function openFvRoiModal(venue, ds, idx){
+  var fvSetup=(typeof getFvRateSetup==='function')?getFvRateSetup(venue, ds):null;
+  var r=(idx!=null && typeof SCHED!=='undefined')?SCHED[idx]:null;
+  var fee=r?((r.fee||r.cost)||0):0;
+  var tgt=(r && typeof showTargets==='function')?showTargets(r):{bs_m:r&&r.bs_m, roi_t:r&&r.roi_t};
+  var roiT=tgt&&tgt.roi_t!=null?+tgt.roi_t:0;
+  var bsT=tgt&&tgt.bs_m!=null?+tgt.bs_m:0;
+  var fvTotal=fvSetup?+fvSetup.totalSetup||0:0;
+  var fvRoi=(fvTotal>0 && fee>0)?(fvTotal/fee):null;
+  var fvLow=(fvRoi!=null && roiT>0 && fvRoi<roiT);
+
+  /* Live ROI target tier prices from Venue ROI Rules */
+  var ruleByTier={};
+  var tierOrder=[];
+  if(typeof calcTierPricesForShow==='function'){
+    try{
+      var priced=calcTierPricesForShow(venue, ds, fee);
+      ((priced&&priced.tiers)||[]).forEach(function(tp){
+        var nm=String(tp.name||'').trim().toUpperCase();
+        if(!nm) return;
+        var pr=tp.suggested!=null?+tp.suggested:(tp.minimum!=null?+tp.minimum:0);
+        var cnt=+tp.tables||+tp.count||0;
+        ruleByTier[nm]={name:tp.name, price:pr, tables:cnt, total:pr*cnt};
+        if(tierOrder.indexOf(nm)<0) tierOrder.push(nm);
+      });
+    }catch(e){}
+  }
+  var fvByTier={};
+  if(fvSetup && fvSetup.tiers){
+    Object.keys(fvSetup.tiers).forEach(function(k){
+      var nm=String(k).trim().toUpperCase();
+      var o=fvSetup.tiers[k]||{};
+      fvByTier[nm]={name:k, price:+o.price||0, tables:+o.tables||0, total:+o.total||((+o.price||0)*(+o.tables||0))};
+      if(tierOrder.indexOf(nm)<0) tierOrder.push(nm);
+    });
+  }
+
+  function fmt$(v){ if(v==null||!isFinite(+v)) return '\u2014'; return '$'+Math.round(+v).toLocaleString(); }
+  function fmtDiff(v){
+    if(v==null||!isFinite(+v)||Math.round(v)===0) return '<span style="color:#64748b">$0</span>';
+    return '<span class="'+(v<0?'fv-gap-bad':'fv-gap-ok')+'">'+(v>0?'+':'\u2212')+'$'+Math.round(Math.abs(v)).toLocaleString()+'</span>';
+  }
+
+  var rows='', totFvTbl=0, totRuleTbl=0, totFvSum=0, totRuleSum=0;
+  tierOrder.forEach(function(nm){
+    var f=fvByTier[nm], ru=ruleByTier[nm];
+    var fTbl=f?f.tables:0, rTbl=ru?ru.tables:0;
+    var fPr=f?f.price:null, rPr=ru?ru.price:null;
+    var fTot=f?f.total:0, rTot=ru?ru.total:0;
+    totFvTbl+=fTbl; totRuleTbl+=rTbl; totFvSum+=fTot; totRuleSum+=rTot;
+    var pGap=(fPr!=null && rPr!=null)?(fPr-rPr):null;
+    var tGap=fTot-rTot;
+    rows+='<tr>'
+      +'<td><b>'+((f&&f.name)||(ru&&ru.name)||nm)+'</b></td>'
+      +'<td>'+fTbl+' <span style="color:#94a3b8">/ '+rTbl+'</span></td>'
+      +'<td>'+fmt$(fPr)+'</td>'
+      +'<td style="background:#fefce8">'+fmt$(rPr)+'</td>'
+      +'<td>'+fmtDiff(pGap)+'</td>'
+      +'<td>'+fmtDiff(tGap)+'</td>'
+      +'</tr>';
+  });
+  rows+='<tr class="tot">'
+    +'<td>Total ('+(fvSetup&&fvSetup.zoneName?fvSetup.zoneName:'Floor plan')+')</td>'
+    +'<td>'+totFvTbl+' / '+totRuleTbl+'</td>'
+    +'<td>'+fmt$(totFvSum)+'</td>'
+    +'<td style="background:#fef9c3">'+fmt$(totRuleSum||bsT)+'</td>'
+    +'<td>\u2014</td>'
+    +'<td>'+fmtDiff(totFvSum-(totRuleSum||bsT))+'</td>'
+    +'</tr>';
+
+  var old=document.getElementById('fvRoiCmpModal');
+  if(old && old.parentNode) old.parentNode.removeChild(old);
+  var ov=document.createElement('div');
+  ov.id='fvRoiCmpModal';
+  ov.className='fv-cmp-ov';
+  ov.onclick=function(e){ if(e.target===ov) ov.remove(); };
+  var djTitle=(r&&r.dj)?r.dj:(fvSetup&&fvSetup.eventName?fvSetup.eventName:'Show');
+  ov.innerHTML='<div class="fv-cmp-box">'
+    +'<div class="fv-cmp-hd"><div>'
+      +'<h3>FourVenues Setup vs ROI Target \u2014 '+String(venue).replace(/</g,'&lt;')+'</h3>'
+      +'<div class="fv-cmp-sub">'+ds+' \u00b7 '+String(djTitle).replace(/</g,'&lt;')+' \u00b7 DJ Fee '+fmt$(fee)+'</div>'
+    +'</div><button type="button" class="fv-cmp-x" onclick="document.getElementById(\'fvRoiCmpModal\').remove()">&times;</button></div>'
+    +'<div class="fv-cmp-kpis">'
+      +'<div class="fv-cmp-kpi '+(fvLow?'bad':'ok')+'"><span>FourVenues ROI</span><b>'+(fvRoi!=null?fvRoi.toFixed(1)+'x':'\u2014')+'</b></div>'
+      +'<div class="fv-cmp-kpi ylw"><span>ROI Target</span><b>'+(roiT>0?roiT.toFixed(1)+'x':'\u2014')+'</b></div>'
+      +'<div class="fv-cmp-kpi"><span>FourVenues Setup</span><b>'+fmt$(fvTotal)+'</b></div>'
+      +'<div class="fv-cmp-kpi ylw"><span>BS Target (Rules)</span><b>'+fmt$(bsT)+'</b></div>'
+    +'</div>'
+    +'<table class="fv-cmp-tbl"><thead><tr>'
+      +'<th>Tier</th><th>Tables (FV / Rule)</th><th>FV Price</th><th style="background:#fef9c3;color:#854d0e">ROI Target Price</th><th>Gap / Table</th><th>Total Gap</th>'
+    +'</tr></thead><tbody>'+rows+'</tbody></table>'
+  +'</div>';
+  document.body.appendChild(ov);
+}
+window.openFvRoiModal=openFvRoiModal;
 
