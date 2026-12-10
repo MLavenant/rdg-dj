@@ -266,54 +266,59 @@ function ndStamp(iso){
 }
 function ndEsc(s){ return (typeof _escHtml==='function')?_escHtml(String(s==null?'':s)):String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
-function ndHeaderHtml(tiers, showTix){
+function ndHeaderHtml(tiers){
   var h='<thead><tr>'
     +'<th class="nd-sticky nd-c1">Date</th><th class="nd-sticky nd-c2">DJ</th>'
-    +'<th>DJ Cost</th><th>ROI Target</th><th>BS Target</th><th>BS Actual</th><th>ROI Actual</th><th>Result</th>'
-    +'<th>Tables sold</th><th>Avg / table</th>'+(showTix?'<th>Ticket sales</th>':'');
-  tiers.forEach(function(t){ h+='<th class="nd-tier">'+ndEsc(t)+'</th>'; });
-  h+='<th class="nd-fvh">FV tables</th><th class="nd-fvh">FV sold $</th><th class="nd-fvh">FV avg / table</th><th class="nd-fvh">First sold</th><th class="nd-fvh">Days ahead</th><th class="nd-fvh">Below min</th>';
+    +'<th>DJ Cost</th><th style="background:#fef9c3;color:#854d0e">ROI Target</th><th>FV ROI</th><th>BS Target</th><th>BS Actual</th><th>ROI Actual</th><th>Result</th>'
+    +'<th>Tables Sold</th>';
+  tiers.forEach(function(t){ h+='<th class="nd-tier">'+ndEsc(t)+'<div style="font-size:9px;font-weight:600;color:#64748b">Set \u00b7 Sold \u00b7 Toast</div></th>'; });
+  h+='<th class="nd-fvh">FV Set $</th><th class="nd-fvh">FV Sold $</th><th class="nd-fvh">First sold</th><th class="nd-fvh">Days ahead</th>';
   h+='</tr></thead>';
   return h;
 }
 function ndTierCell(row, t){
   var x=row.tiers[t], f=row.fvTiers[t];
-  if(!x&&!f) return '<td class="nd-tier nd-nil">-</td>';
+  var fvSetup=(typeof getFvRateSetup==='function')?getFvRateSetup(row.venue, row.date):null;
+  var fvSetTier=null;
+  if(fvSetup && fvSetup.tiers){
+    Object.keys(fvSetup.tiers).forEach(function(k){ if(k.toUpperCase()===String(t).toUpperCase()) fvSetTier=fvSetup.tiers[k]; });
+  }
+  if(!x&&!f&&!fvSetTier) return '<td class="nd-tier nd-nil">-</td>';
+  var setPr=(fvSetTier&&fvSetTier.price>0)?+fvSetTier.price:((x&&x.minPerTable)?+x.minPerTable:((f&&f.min)?+f.min:0));
+  var soldPr=(f&&(+f.tables>0))?(+f.price/+f.tables):null;
+  var toastPr=(x&&(+x.soldTables||+x.sold)>0)?(+x.avgPerTable||((+x.totalSales||+x.sales)/(+x.soldTables||+x.sold))):null;
+  var soldCls=(soldPr!=null&&setPr>0)?(soldPr>=setPr?'nd-c-ok':'nd-c-bad'):'';
+  var toastCls=(toastPr!=null&&setPr>0)?(toastPr>=setPr?'nd-c-ok':'nd-c-bad'):'';
   var h='<td class="nd-tier">';
-  if(x){
-    var sold=+x.soldTables||+x.sold||0, tot=+x.totalTables||+x.total||0;
-    h+='<b>'+sold+'/'+tot+'</b>';
-    var sales=+x.totalSales||+x.sales||0;
-    if(sales>0) h+='<span>'+ndMoney(sales)+' · avg '+ndMoney(+x.avgPerTable||0)+'</span>';
-    if(x.minPerTable) h+='<span class="nd-min">min '+ndMoney(+x.minPerTable)+'</span>';
-  }
-  if(f){
-    h+='<span class="nd-fv">FV '+(+f.tables||0)+' @ '+ndMoney((+f.tables>0)?(+f.price/+f.tables):0)+(f.below?' · '+f.below+' below min':'')+(f.comp?' · '+f.comp+' comp':'')+'</span>';
-  }
+  if(setPr>0) h+='<span class="nd-t-line"><em class="nd-t-lbl">Set</em> <b>'+ndMoney(setPr)+'</b></span>';
+  if(soldPr!=null) h+='<span class="nd-t-line '+soldCls+'"><em class="nd-t-lbl">Sold</em> <b>'+ndMoney(soldPr)+'</b></span>';
+  if(toastPr!=null) h+='<span class="nd-t-line '+toastCls+'"><em class="nd-t-lbl">Toast</em> <b>'+ndMoney(toastPr)+'</b></span>';
   return h+'</td>';
 }
-function ndRowHtml(row, tiers, colspan, showTix){
+function ndRowHtml(row, tiers, colspan){
   var cls=(typeof perfTone==='function')?perfTone(row.bsA,row.bsT,row.fee,row.roiA,row.roiT):'';
   var st=(typeof toneStyle==='function')?toneStyle(cls):'';
+  var fvSetup=(typeof getFvRateSetup==='function')?getFvRateSetup(row.venue, row.date):null;
+  var fvSetTotal=(fvSetup&&fvSetup.totalSetup>0)?+fvSetup.totalSetup:null;
+  var fvRoi=(fvSetTotal>0&&row.fee>0)?(fvSetTotal/row.fee):null;
+  var fvLow=(fvRoi!=null&&row.roiT>0&&Math.round(fvRoi*10)<Math.round(row.roiT*10));
+  var fvOk=(fvRoi!=null&&row.roiT>0&&Math.round(fvRoi*10)>=Math.round(row.roiT*10));
   var h='<tr class="nd-row'+(_ndOpen[row.key]?' open':'')+'" onclick="ndToggle(\''+row.key+'\')">';
   h+='<td class="nd-sticky nd-c1">'+ndDay(row.date)+'</td>';
   h+='<td class="nd-sticky nd-c2"><b>'+ndEsc(row.dj||'-')+'</b>'+(_ndAllVenues?'<span class="nd-sub">'+ndEsc(row.venue)+'</span>':'')+'</td>';
   h+='<td>'+ndMoney(row.fee)+'</td>';
-  h+='<td title="'+(row.targetSaved?'Saved target':'Locked target')+'">'+ndX(row.roiT)+(row.targetSaved?'<i class="nd-lock" title="Saved"></i>':'')+'</td>';
+  h+='<td style="background:#fefce8" title="'+(row.targetSaved?'Saved target':'Locked target')+'">'+ndX(row.roiT)+(row.targetSaved?'<i class="nd-lock" title="Saved"></i>':'')+'</td>';
+  h+='<td class="'+(fvLow?'nd-c-bad':(fvOk?'nd-c-ok':''))+'">'+(fvRoi!=null?('<b>'+ndX(fvRoi)+'</b>'):'-')+'</td>';
   h+='<td>'+ndMoney(row.bsT)+'</td>';
   h+='<td style="'+st+'"><b>'+ndMoney(row.bsA)+'</b></td>';
   h+='<td style="'+st+'"><b>'+ndX(row.roiA)+'</b></td>';
   h+='<td>'+(row.beat==null?'-':'<span class="pill '+(row.beat?'p-beat':'p-miss')+'">'+(row.beat?'Beat':'Miss')+'</span>')+'</td>';
   h+='<td>'+(row.tablesSold!=null?'<b>'+row.tablesSold+'</b>':'<span class="nd-nil">-</span>')+'</td>';
-  h+='<td>'+ndMoney(row.avgTable)+'</td>';
-  if(showTix) h+='<td>'+(row.tickets==null?'<span class="nd-nil">-</span>':(row.tickets>0?ndMoney(row.tickets):'$0'))+'</td>';
   tiers.forEach(function(t){ h+=ndTierCell(row,t); });
-  h+='<td class="nd-fvc">'+(row.fvTables!=null?row.fvTables:'-')+'</td>';
+  h+='<td class="nd-fvc">'+ndMoney(fvSetTotal)+'</td>';
   h+='<td class="nd-fvc">'+ndMoney(row.fvPrice)+'</td>';
-  h+='<td class="nd-fvc">'+ndMoney(row.fvAvg)+'</td>';
   h+='<td class="nd-fvc">'+(row.fv&&row.fv.firstSold?ndStamp(row.fv.firstSold):'-')+'</td>';
   h+='<td class="nd-fvc">'+(row.lead!=null?row.lead:'-')+'</td>';
-  h+='<td class="nd-fvc">'+(row.fv?(row.fvBelow||0):'-')+'</td>';
   h+='</tr>';
   if(_ndOpen[row.key]) h+='<tr class="nd-detail"><td colspan="'+colspan+'" id="ndDet_'+row.key+'"><div class="nd-detwrap">'+ndDetailHtml(row)+'</div></td></tr>';
   return h;
@@ -402,35 +407,63 @@ function renderData(skipLoad){
     rows.sort(function(a,b){ return a.date<b.date?1:(a.date>b.date?-1:(a.venue<b.venue?-1:1)); });
     var tiers=ndTierNames(rows);
     _ndLastRows=rows; _ndLastTiers=tiers;
-    var showTix=rows.some(function(r){ return r.tickets!=null; });
-    var tixTot=rows.reduce(function(s,r){ return s+(r.tickets||0); },0);
-    var colspan=10+(showTix?1:0)+tiers.length+6;
-    var nights=rows.length, withBs=rows.filter(function(r){ return r.bsA!=null; });
-    var totBs=withBs.reduce(function(s,r){ return s+r.bsA; },0);
-    var totFee=withBs.reduce(function(s,r){ return s+(r.fee||0); },0);
-    var tSold=rows.reduce(function(s,r){ return s+(r.tablesSold||0); },0);
-    var tRows=rows.filter(function(r){ return r.tablesSold!=null; });
-    var tNights=tRows.length;
-    var tBs=tRows.reduce(function(s,r){ return s+(r.bsA||0); },0);
-    var beats=rows.filter(function(r){ return r.beat===true; }).length, meas=rows.filter(function(r){ return r.beat!=null; }).length;
-    var saved=rows.filter(function(r){ return r.targetSaved; }).length;
-    var h='<div class="nd-cards">'
-      +'<div class="nd-card"><b>'+nights+'</b><span>Nights</span></div>'
-      +'<div class="nd-card"><b>'+ndMoney(totBs)+'</b><span>BS Actual</span></div>'
-      +'<div class="nd-card"><b>'+(totFee>0?ndX(totBs/totFee):'-')+'</b><span>ROI Actual</span></div>'
-      +'<div class="nd-card"><b>'+(meas?beats+'/'+meas:'-')+'</b><span>Beat</span></div>'
-      +'<div class="nd-card"><b>'+(tNights?Math.round(tSold/tNights*10)/10:'-')+'</b><span>Tables sold / night</span></div>'
-      +'<div class="nd-card"><b>'+(tSold>0?ndMoney(tBs/tSold):'-')+'</b><span>Avg per table</span></div>'
-      +'<div class="nd-card"><b>'+saved+'/'+nights+'</b><span>Targets saved</span></div>'
-      +(showTix?'<div class="nd-card"><b>'+(tixTot>0?ndMoney(tixTot):'$0')+'</b><span>Ticket sales</span></div>':'')
+    var colspan=10+tiers.length+4;
+
+    /* Summary panel: Last Week + MTD (FourVenues Set Price vs FV Sold vs Toast Actual) */
+    var today=ndToday();
+    var tdObj=new Date(today+'T12:00:00Z');
+    var dow=(tdObj.getUTCDay()+6)%7; /* Mon=0..Sun=6 */
+    var lwMon=ndShift(today, -(dow+7)), lwSun=ndShift(today, -(dow+1));
+    var mtdFrom=today.slice(0,7)+'-01';
+    function sumRange(fromD, toD){
+      var setSum=0, soldSum=0, toastSum=0, tgtSum=0, n=0;
+      venues.forEach(function(v){
+        var mp=maps[v]||{};
+        Object.keys(mp).forEach(function(k){
+          var rec=mp[k]; if(!rec||!rec.date||rec.date<fromD||rec.date>toD) return;
+          var rObj=ndBuildRow({venue:v, date:rec.date, rec:rec});
+          n++;
+          var fs=(typeof getFvRateSetup==='function')?getFvRateSetup(v, rec.date):null;
+          if(fs&&fs.totalSetup>0) setSum+=+fs.totalSetup;
+          if(rObj.fvPrice>0) soldSum+=+rObj.fvPrice;
+          if(rObj.bsA>0) toastSum+=+rObj.bsA;
+          if(rObj.bsT>0) tgtSum+=+rObj.bsT;
+        });
+      });
+      return {n:n, set:setSum, sold:soldSum, toast:toastSum, tgt:tgtSum};
+    }
+    var lw=sumRange(lwMon, lwSun);
+    var mtd=sumRange(mtdFrom, today);
+    function sumCard(title, subLbl, s){
+      var vsSold=(s.toast>0&&s.sold>0)?(s.toast-s.sold):null;
+      var vsSet=(s.toast>0&&s.set>0)?(s.toast-s.set):null;
+      function diffPill(v, lbl){
+        if(v==null) return '';
+        var cls=v>=0?'nd-c-ok':'nd-c-bad';
+        return '<span class="nd-sum-pill '+cls+'">'+lbl+' '+(v>=0?'+':'\u2212')+ndMoney(Math.abs(v))+'</span>';
+      }
+      return '<div class="nd-sum-box">'
+        +'<div class="nd-sum-hd"><b>'+title+'</b><span>'+subLbl+' \u00b7 '+s.n+' nights</span></div>'
+        +'<div class="nd-sum-grid">'
+          +'<div><span>FV Set Price</span><b>'+(s.set>0?ndMoney(s.set):'\u2014')+'</b></div>'
+          +'<div><span>FV Sold</span><b>'+(s.sold>0?ndMoney(s.sold):'\u2014')+'</b></div>'
+          +'<div><span>Toast Actual</span><b>'+(s.toast>0?ndMoney(s.toast):'\u2014')+'</b></div>'
+          +'<div style="background:#fefce8;border-radius:6px;padding:4px 6px"><span>ROI Target</span><b>'+(s.tgt>0?ndMoney(s.tgt):'\u2014')+'</b></div>'
+        +'</div>'
+        +'<div class="nd-sum-foot">'+diffPill(vsSold,'Toast vs FV Sold')+diffPill(vsSet,'Toast vs FV Set')+'</div>'
+      +'</div>';
+    }
+    var h='<div class="nd-sum-row">'
+      +sumCard('Last Week Summary', lwMon.slice(5)+' \u2192 '+lwSun.slice(5), lw)
+      +sumCard('MTD Summary', mtdFrom.slice(5)+' \u2192 '+today.slice(5), mtd)
       +'</div>';
     if(!rows.length){
       host.innerHTML=h+'<div class="empty">No nights for this selection.</div>';
       return;
     }
-    h+='<div class="nd-note">ROI Target and BS Target are saved the night they are played and do not change with Venue ROI Rules. Only floor-plan tables are counted (no Cabana, Deck, Booths, Seating or bar tables). BS Actual is still the full night total. FourVenues columns show what each table sold for and when it was sold. Click a night for its table list.</div>';
-    h+='<div class="nd-wrap"><table class="nd-tbl">'+ndHeaderHtml(tiers,showTix)+'<tbody>';
-    rows.forEach(function(r){ h+=ndRowHtml(r,tiers,colspan,showTix); });
+    h+='<div class="nd-note">Tier cells show <b>Set</b> (FourVenues / Rule min) \u00b7 <b>Sold</b> (FourVenues avg) \u00b7 <b>Toast</b> (actual avg) with green/red conditional formatting. Click any night for its per-table breakdown.</div>';
+    h+='<div class="nd-wrap"><table class="nd-tbl">'+ndHeaderHtml(tiers)+'<tbody>';
+    rows.forEach(function(r){ h+=ndRowHtml(r,tiers,colspan); });
     h+='</tbody></table></div>';
     host.innerHTML=h;
   };
@@ -474,3 +507,77 @@ function ndExportCsv(){
   document.body.appendChild(a); a.click();
   setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
+
+/* Full per-table historical export (accessible from Settings) */
+function ndExportFullTablesCsv(venueFilter, btn){
+  var venues=(!venueFilter||venueFilter==='all')?['MILA Lounge','Casa Neos Lounge','Casa Neos Beach Club']:[venueFilter];
+  var origTxt=btn?btn.textContent:'';
+  if(btn){ btn.disabled=true; btn.textContent='Exporting\u2026'; }
+  Promise.all([
+    Promise.all(venues.map(ndLoadVenue)),
+    fetch(ND_DB_URL+'/nightDetail.json').then(function(r){ return r.ok?r.json():{}; }).catch(function(){ return {}; })
+  ]).then(function(res){
+    var vMaps=res[0], allDet=res[1]||{};
+    var head=['Location','Date','DJ Name','DJ Fee','ROI Target','FV ROI','BS Target','Table','Tier','Price Set (FV / Rule Min)','FV Sold Price','Sold On','Days Ahead','Toast Actual','Toast vs FV Sold','Toast vs Set','Joined Tables'];
+    var out=[head];
+    venues.forEach(function(v, vi){
+      var mp=vMaps[vi]||{};
+      Object.keys(mp).sort().reverse().forEach(function(k){
+        var rec=mp[k]; if(!rec||!rec.date) return;
+        var row=ndBuildRow({venue:v, date:rec.date, rec:rec});
+        var det=allDet[k]||{};
+        var fvSetup=(typeof getFvRateSetup==='function')?getFvRateSetup(v, rec.date):null;
+        var fvRoi=(fvSetup&&fvSetup.totalSetup>0&&row.fee>0)?ndRound(fvSetup.totalSetup/row.fee,2):'';
+        var tt=(det.toast&&det.toast.tableTier)||{}, ts=(det.toast&&det.toast.tables)||{};
+        var bookings=(det.fv&&det.fv.bookings)||[];
+        var byTable={};
+        Object.keys(ts).forEach(function(t){
+          if(ndSkipTier(v, tt[t]||'Other')) return;
+          byTable[t]={t:t, tier:tt[t]||'Other', toast:+ts[t], fv:null, created:'', joined:''};
+        });
+        bookings.forEach(function(b){
+          if(!(b.status&&/accepted|not-?completed/i.test(String(b.status).replace(/_/g,'-')))) return;
+          (b.spaces||[]).forEach(function(s, i){
+            var tr=(b.tiers&&b.tiers[i])||'Other';
+            if(!byTable[s] && ndSkipTier(v, tr)) return;
+            var o=byTable[s]||(byTable[s]={t:s, tier:tr, toast:null, fv:null, created:'', joined:''});
+            o.fv=(o.fv||0)+(+b.perTable||0);
+            o.created=b.created||o.created||'';
+            if(b.joinedTables && b.joinedTables.length>1) o.joined=b.joinedTables.join('+');
+          });
+        });
+        Object.keys(byTable).sort().forEach(function(t){
+          var o=byTable[t];
+          var setPr=null;
+          if(fvSetup&&fvSetup.tiers){
+            Object.keys(fvSetup.tiers).forEach(function(tk){ if(tk.toUpperCase()===String(o.tier).toUpperCase()) setPr=+fvSetup.tiers[tk].price; });
+          }
+          if(setPr==null) setPr=(row.tiers[o.tier]&&row.tiers[o.tier].minPerTable)||(row.fvTiers[o.tier]&&row.fvTiers[o.tier].min)||'';
+          var soldDate=o.created?String(o.created).slice(0,10):'';
+          var lead='';
+          if(soldDate && rec.date){
+            var diffD=Math.round((new Date(rec.date+'T12:00:00Z')-new Date(soldDate+'T12:00:00Z'))/86400000);
+            if(isFinite(diffD)) lead=diffD;
+          }
+          var vsFv=(o.toast!=null&&o.fv!=null&&o.fv>0)?ndRound(o.toast-o.fv,2):'';
+          var vsSet=(o.toast!=null&&setPr)?ndRound(o.toast-(+setPr),2):'';
+          out.push([v, rec.date, row.dj||'', row.fee||0, ndRound(row.roiT,2)||'', fvRoi, row.bsT||'', o.t, o.tier, setPr, o.fv!=null?ndRound(o.fv,2):'', soldDate, lead, o.toast!=null?ndRound(o.toast,2):'', vsFv, vsSet, o.joined]);
+        });
+      });
+    });
+    var csv=out.map(function(l){ return l.map(function(c){
+      if(c==null) return '';
+      var s=String(c);
+      return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+    }).join(','); }).join('\r\n');
+    var blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='RDG-Historical-Tables-'+(venueFilter==='all'?'all-locations':String(venueFilter).replace(/\s+/g,'-'))+'-'+ndToday()+'.csv';
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }).finally(function(){
+    if(btn){ btn.disabled=false; btn.textContent=origTxt||'Export Per-Table CSV'; }
+  });
+}
+window.ndExportFullTablesCsv=ndExportFullTablesCsv;

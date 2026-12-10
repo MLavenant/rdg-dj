@@ -215,8 +215,10 @@ function renderCal(){
         h+='<td class="sc-num sc-roi-tgt"'+(pastRoi?' data-action="editPastRoi" data-show-idx="'+idx+'" data-uid="'+showUid+'"':'')+'>'+rx1(roiT)+'</td>';
         var fvSetup=(typeof getFvRateSetup==='function')?getFvRateSetup(curV, ds):null;
         var fvRoi=(fvSetup && fvSetup.totalSetup>0 && fee>0)?(fvSetup.totalSetup/fee):null;
-        var fvLow=(fvRoi!=null && roiT>0 && fvRoi<roiT);
-        var fvOk=(fvRoi!=null && roiT>0 && fvRoi>=roiT);
+        var fvRoi1=(fvRoi!=null)?Math.round(fvRoi*10):null;
+        var roiT1=(roiT>0)?Math.round(roiT*10):null;
+        var fvLow=(fvRoi1!=null && roiT1!=null && fvRoi1<roiT1);
+        var fvOk=(fvRoi1!=null && roiT1!=null && fvRoi1>=roiT1);
         h+='<td class="sc-num sc-fv-roi'+(fvLow?' sc-fv-low':(fvOk?' sc-fv-ok':''))+'"'
           +(fvSetup?' onclick="event.stopPropagation();openFvRoiModal(\''+curV.replace(/'/g,"\\'")+'\',\''+ds+'\','+idx+')" style="cursor:pointer" title="FourVenues setup $'+Number(fvSetup.totalSetup||0).toLocaleString()+' ('+fvSetup.totalTables+' tbl) · Click to compare tiers vs ROI Target"':'')
           +'>'+(fvRoi!=null?('<b>'+rx1(fvRoi)+'</b>'):(fvSetup?('<span style="font-size:10px;color:#64748b">'+$k(fvSetup.totalSetup)+'</span>'):'\u2014'))+'</td>';
@@ -4915,6 +4917,20 @@ function renderSystem(){
     + '</div>';
   h += card('Toast LIVE (on-demand only)', 'Only when someone presses Refresh ? no night schedule', toastLive, 36, liveExtra);
 
+  /* Historical Per-Table Data Export (DJ, Fee, FV Set, FV Sold, Sold On, Toast Actual, ROI Target) */
+  h += '<div style="background:var(--card);border-radius:12px;padding:14px 16px;border-left:4px solid #0b2e40">'
+    + '<div style="font-size:13px;font-weight:800;margin-bottom:4px">Historical Per-Table Data Export</div>'
+    + '<div style="font-size:11px;color:var(--ink3);margin-bottom:10px;line-height:1.45">Download the complete per-table history: DJ Name, DJ Fee, ROI Target, FourVenues ROI, Set Price, FourVenues Sold Price, Sold On date, Days Ahead, and Toast Actual per table.</div>'
+    + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+    + '<select id="sysExpVenue" style="padding:6px 10px;border-radius:8px;border:1px solid var(--hair);font-size:12px;background:#fff">'
+      + '<option value="all">All 3 Locations</option>'
+      + '<option value="MILA Lounge">MILA Lounge</option>'
+      + '<option value="Casa Neos Lounge">Casa Neos Lounge</option>'
+      + '<option value="Casa Neos Beach Club">Casa Neos Beach Club</option>'
+    + '</select>'
+    + '<button type="button" class="btn-sw" id="sysExpBtn" onclick="if(typeof ndExportFullTablesCsv===\'function\') ndExportFullTablesCsv(document.getElementById(\'sysExpVenue\').value, this)">Export Per-Table CSV</button>'
+    + '</div></div>';
+
   /* Excel source files used by Weekly Flash — click to download */
   var excelCats=(typeof window.FLASH_EXCEL_CATALOG!=='undefined' && window.FLASH_EXCEL_CATALOG)||[];
   h += '<div style="background:var(--card);border-radius:12px;padding:14px 16px;border-left:4px solid #0f766e">'
@@ -7292,7 +7308,7 @@ function openFvRoiModal(venue, ds, idx){
   var bsT=tgt&&tgt.bs_m!=null?+tgt.bs_m:0;
   var fvTotal=fvSetup?+fvSetup.totalSetup||0:0;
   var fvRoi=(fvTotal>0 && fee>0)?(fvTotal/fee):null;
-  var fvLow=(fvRoi!=null && roiT>0 && fvRoi<roiT);
+  var fvLow=(fvRoi!=null && roiT>0 && Math.round(fvRoi*10)<Math.round(roiT*10));
 
   /* Live ROI target tier prices from Venue ROI Rules */
   var ruleByTier={};
@@ -7360,6 +7376,9 @@ function openFvRoiModal(venue, ds, idx){
   ov.className='fv-cmp-ov';
   ov.onclick=function(e){ if(e.target===ov) ov.remove(); };
   var djTitle=(r&&r.dj)?r.dj:(fvSetup&&fvSetup.eventName?fvSetup.eventName:'Show');
+  var alignedTarget = totRuleSum || bsT;
+  var bsSubNote = (bsT && totRuleSum && Math.round(bsT)!==Math.round(totRuleSum))
+    ? '<div style="font-size:10px;color:#92400e;margin-top:2px">ROI min '+fmt$(bsT)+'</div>' : '';
   ov.innerHTML='<div class="fv-cmp-box">'
     +'<div class="fv-cmp-hd"><div>'
       +'<h3>FourVenues Setup vs ROI Target \u2014 '+String(venue).replace(/</g,'&lt;')+'</h3>'
@@ -7369,7 +7388,7 @@ function openFvRoiModal(venue, ds, idx){
       +'<div class="fv-cmp-kpi '+(fvLow?'bad':'ok')+'"><span>FourVenues ROI</span><b>'+(fvRoi!=null?fvRoi.toFixed(1)+'x':'\u2014')+'</b></div>'
       +'<div class="fv-cmp-kpi ylw"><span>ROI Target</span><b>'+(roiT>0?roiT.toFixed(1)+'x':'\u2014')+'</b></div>'
       +'<div class="fv-cmp-kpi"><span>FourVenues Setup</span><b>'+fmt$(fvTotal)+'</b></div>'
-      +'<div class="fv-cmp-kpi ylw"><span>BS Target (Rules)</span><b>'+fmt$(bsT)+'</b></div>'
+      +'<div class="fv-cmp-kpi ylw"><span>BS Target (Tables)</span><b>'+fmt$(alignedTarget)+'</b>'+bsSubNote+'</div>'
     +'</div>'
     +'<table class="fv-cmp-tbl"><thead><tr>'
       +'<th>Tier</th><th>Tables (FV / Rule)</th><th>FV Price</th><th style="background:#fef9c3;color:#854d0e">ROI Target Price</th><th>Gap / Table</th><th>Total Gap</th>'
