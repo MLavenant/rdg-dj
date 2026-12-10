@@ -678,7 +678,7 @@ function ndExportFullTablesCsv(venueFilter, btn){
     fetch(ND_DB_URL+'/nightDetail.json').then(function(r){ return r.ok?r.json():{}; }).catch(function(){ return {}; })
   ]).then(function(res){
     var vMaps=res[0], allDet=res[1]||{};
-    var head=['Location','Date','DJ Name','DJ Fees','ROI Tgt Set','FourVenues Target','FourVenues Sold','Toast Actual','Table','Tier','Price Set (Tier)','Table FV Sold','Sold On','Days Ahead','Table Toast Actual','Joined Tables'];
+    var head=['Location','Date','DJ Name','DJ Fees','ROI Tgt Set','Table','Tier','FourVenues Target','FourVenues Sold','Sold On','Days Ahead','Toast Actual','Joined Tables'];
     var out=[head];
     venues.forEach(function(v, vi){
       var mp=vMaps[vi]||{};
@@ -687,7 +687,6 @@ function ndExportFullTablesCsv(venueFilter, btn){
         var row=ndBuildRow({venue:v, date:rec.date, rec:rec});
         var det=allDet[k]||{};
         var fvSetup=(typeof getFvRateSetup==='function')?getFvRateSetup(v, rec.date):null;
-        var fvTarget=(fvSetup&&fvSetup.totalSetup>0)?fvSetup.totalSetup:'';
         var tt=(det.toast&&det.toast.tableTier)||{}, ts=(det.toast&&det.toast.tables)||{};
         var bookings=(det.fv&&det.fv.bookings)||[];
         var byTable={};
@@ -719,7 +718,7 @@ function ndExportFullTablesCsv(venueFilter, btn){
             var diffD=Math.round((new Date(rec.date+'T12:00:00Z')-new Date(soldDate+'T12:00:00Z'))/86400000);
             if(isFinite(diffD)) lead=diffD;
           }
-          out.push([v, rec.date, row.dj||'', row.fee||0, row.bsT||'', fvTarget, row.fvPrice||'', row.bsA||'', o.t, o.tier, setPr, o.fv!=null?ndRound(o.fv,2):'', soldDate, lead, o.toast!=null?ndRound(o.toast,2):'', o.joined]);
+          out.push([v, rec.date, row.dj||'', row.fee||0, row.bsT||'', o.t, o.tier, setPr, o.fv!=null?ndRound(o.fv,2):'', soldDate, lead, o.toast!=null?ndRound(o.toast,2):'', o.joined]);
         });
       });
     });
