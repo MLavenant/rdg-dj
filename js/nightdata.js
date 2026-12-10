@@ -185,6 +185,30 @@ function ndSkipTier(venue, tier){
   var ex=(typeof _vipExcludedTiers==='function')?_vipExcludedTiers(venue):[];
   return ex.indexOf(tier)>=0;
 }
+/* Physical table pairs that FourVenues sells as ONE table while Toast rings them up as two checks.
+   Each group is merged into one row ("401+402") so Toast actuals and the FV sale line up. */
+var ND_TABLE_COMBOS={
+  'MILA Lounge':[['401','402'],['405','406']]
+};
+/* Merge combo member rows in byTable into a single combined row (mutates byTable). */
+function ndApplyTableCombos(byTable, venue){
+  var groups=ND_TABLE_COMBOS[venue]||[];
+  groups.forEach(function(members){
+    var present=members.filter(function(m){ return byTable[m]; });
+    if(!present.length) return;
+    var g={t:members.join('+'), tier:'Other', ruleMin:null, toast:null, fv:null, created:'', joined:members.join('+'), joinedTables:members.slice(), span:members.length};
+    present.forEach(function(p, idx){
+      var o=byTable[p];
+      if(o.toast!=null) g.toast=(g.toast||0)+o.toast;
+      if(o.fv!=null) g.fv=(g.fv||0)+o.fv;
+      if(g.ruleMin==null && o.ruleMin!=null) g.ruleMin=o.ruleMin;
+      if(o.created && (!g.created || String(o.created)>g.created)) g.created=String(o.created);
+      if(g.tier==='Other' && o.tier && o.tier!=='Other') g.tier=o.tier;
+      delete byTable[p];
+    });
+    byTable[g.t]=g;
+  });
+}
 function ndPlanOnly(venue, map){
   var o={};
   Object.keys(map||{}).forEach(function(k){ if(!ndSkipTier(venue,k)) o[k]=map[k]; });
@@ -347,6 +371,7 @@ function ndDetailHtml(row){
       if(b.joinedTables && b.joinedTables.length>1) o.joinedTables=b.joinedTables;
     });
   });
+  ndApplyTableCombos(byTable, row.venue);
   var list=Object.keys(byTable).map(function(k){ return byTable[k]; });
   if(!list.length) return '<div class="nd-det-load">No table detail saved for this night yet.</div>';
   list.sort(function(a,b){
@@ -745,6 +770,7 @@ function ndExportFullTablesCsv(venueFilter, btn){
             if(joinedList) o.joined=joinedList.join('+');
           });
         });
+        ndApplyTableCombos(byTable, v);
         Object.keys(byTable).sort(function(a,b){ return String(a).localeCompare(String(b),undefined,{numeric:true}); }).forEach(function(t){
           var o=byTable[t];
           var setPr=null;
@@ -752,6 +778,8 @@ function ndExportFullTablesCsv(venueFilter, btn){
             Object.keys(fvSetup.tiers).forEach(function(tk){ if(tk.toUpperCase()===String(o.tier).toUpperCase()) setPr=+fvSetup.tiers[tk].price; });
           }
           if(setPr==null) setPr=(o.ruleMin!=null?o.ruleMin:((row.tiers[o.tier]&&row.tiers[o.tier].minPerTable)||(row.fvTiers[o.tier]&&row.fvTiers[o.tier].min)||''));
+          /* Combined rows (e.g. 401+402) carry the target of every table they cover. */
+          if(o.span>1 && typeof setPr==='number' && isFinite(setPr)) setPr=setPr*o.span;
           var soldDate=o.created?String(o.created).slice(0,10):'';
           var lead='';
           if(soldDate && rec.date){
