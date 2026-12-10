@@ -331,7 +331,13 @@ function ndDetailHtml(row){
   var tt=(d.toast&&d.toast.tableTier)||{}, ts=(d.toast&&d.toast.tables)||{};
   var bookings=(d.fv&&d.fv.bookings)||[];
   var byTable={};
-  Object.keys(ts).forEach(function(t){ if(ndSkipTier(row.venue, tt[t]||'Other')) return; byTable[t]={t:t, tier:tt[t]||'Other', toast:+ts[t]}; });
+  function ndNormT(t){ return String(t||'').trim().replace(/bis$/i,'').trim(); }
+  Object.keys(ts).forEach(function(t){
+    if(ndSkipTier(row.venue, tt[t]||'Other')) return;
+    var nt=ndNormT(t);
+    var cur=byTable[nt]||(byTable[nt]={t:nt, tier:tt[t]||'Other', toast:0});
+    cur.toast=(cur.toast||0)+(+ts[t]||0);
+  });
   bookings.forEach(function(b){
     if(!(b.status&&/accepted|not-?completed/i.test(String(b.status).replace(/_/g,'-')))) return;
     (b.spaces||[]).forEach(function(s,i){
@@ -705,10 +711,14 @@ function ndExportFullTablesCsv(venueFilter, btn){
             });
           }catch(e){}
         }
+        function ndNormTable(t){
+          return String(t||'').trim().replace(/bis$/i,'').trim();
+        }
         Object.keys(ts).forEach(function(t){
           if(ndSkipTier(v, tt[t]||'Other')) return;
-          var o=byTable[t]||(byTable[t]={t:t, tier:tt[t]||'Other', ruleMin:null, toast:null, fv:null, created:'', joined:''});
-          o.toast=+ts[t];
+          var nt=ndNormTable(t);
+          var o=byTable[nt]||(byTable[nt]={t:nt, tier:tt[t]||'Other', ruleMin:null, toast:null, fv:null, created:'', joined:''});
+          o.toast=(o.toast||0)+(+ts[t]||0);
           if(!o.tier || o.tier==='Other') o.tier=tt[t]||'Other';
         });
         /* Group countable FV bookings by ownerKey (or multi-space booking) so same-owner combos are always joined. */
