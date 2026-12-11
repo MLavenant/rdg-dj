@@ -4861,10 +4861,10 @@ function renderSystem(){
     + (overallBad ? 'NEEDS ATTENTION' : (overallWarn ? 'CHECK STALE DATA' : 'HEALTHY'))
     + '</span></div>'
     + '<div style="margin-top:8px;font-size:11px;color:var(--ink3);line-height:1.55">'
-    + 'GitHub Pages hosts the site. Toast + FourVenues refresh via punctual workflow_dispatch ~8:25 AM ET, with automatic retries at <b>9:00</b> and <b>9:30</b> ET if needed (cron-job.org / Windows task). '
-    + 'If still failing after 9:30, Sanity stays <b style="color:#ef4444">RED</b>. '
-    + 'Forecast flash email auto-sends Mon–Fri at <b>9:00</b> (retry <b>9:30</b>) only when FourVenues is OK — max one email per day. '
-    + 'GitHub schedule crons are late backup only (often hours delayed). '
+    + 'GitHub Pages hosts the site. Toast + FourVenues (Integrations API and 30-day Channel API) pull automatically at <b>9:00</b> ET every day (GitHub Actions). Approval reminders never start a pull. '
+    + 'If the 9:00 pull is missing, the 9:30 retry runs it. If still failing after 9:30, Sanity stays <b style="color:#ef4444">RED</b>. '
+    + 'Forecast flash email auto-sends Mon–Fri at <b>9:30</b> only when the 9:00 pull is confirmed — max one email per day. '
+    + ''
     + 'LIVE only updates when someone presses Refresh (Toast API to Firebase).'
     + '</div></div>';
 
