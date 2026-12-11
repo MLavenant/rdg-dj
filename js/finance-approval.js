@@ -300,15 +300,21 @@ function faOnFeeChange(before, rec){
     var stored=FINANCE_STATUS[faKey(before)];
     var approved=stored&&stored.fee!=null&&isFinite(+stored.fee)?+stored.fee:oldFee;
     if(newFee>approved){
-      /* Already Finance Approved and still within the month's Guest DJ budget: no re-approval needed. */
+      /* Already approved (Owner, or auto-approved under $5K) and the month is still within the Guest DJ budget:
+         the night stays Finance Approved at the new fee. No re-approval. */
       if(approved>0 && faMonthOnBudget(rec)){
-        try{
-          var kUp=faKey(rec);
-          if(kUp && FINANCE_STATUS[kUp]){
-            FINANCE_STATUS[kUp].fee=newFee;
-            if(window._fbDb) window._fbDb.ref('rdg/financeStatus/'+kUp+'/fee').set(newFee);
-          }
-        }catch(eUp){}
+        var kUp=faKey(rec);
+        if(kUp){
+          var recUp={
+            s:'Finance Approved',
+            fee:newFee,
+            by:financeSignedInEmail()||'unknown',
+            at:new Date().toISOString(),
+            why:'fee change within budget from '+approved+' to '+newFee
+          };
+          FINANCE_STATUS[kUp]=recUp;
+          if(window._fbDb){ try{ window._fbDb.ref('rdg/financeStatus/'+kUp).set(recUp); }catch(eUp){} }
+        }
         return false;
       }
       faSetFinance(rec, 'Finance to Approve', 'fee raised over budget from '+approved+' to '+newFee);

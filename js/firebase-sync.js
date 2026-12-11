@@ -1709,12 +1709,7 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
 
   window._fbDb.ref('rdg/forecastLive').on('value', function(snap){
     var live = snap.val() || null;
-    window._forecastLiveRaw = live;
     var n = _applyForecastLive(live) || 0;
-    if(window._fbReady && typeof renderNyeTracker==='function'){
-      if(curView==='nye') renderNyeTracker();
-      if(curView==='forecast' && typeof _fcastMode!=='undefined' && _fcastMode==='nye') renderNyeTracker(document.getElementById('fcastBody'), false);
-    }
     if(window._fbReady && curView==='forecast') renderForecast();
     if(window._fbReady && curView==='vip') renderVIP();
     var meta = document.getElementById('fcastMeta');
