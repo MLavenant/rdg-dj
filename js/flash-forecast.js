@@ -1029,6 +1029,9 @@ function renderVIP(venueIdx){
 
   h += flashBookingSlides();
 
+  h += '<div class="flash-slide">'+_bpCoverHtml('NYE Tracker', 'MILA Mon\u2013Sat \u00b7 CN Lounge thru Sun \u00b7 Beach Club NYE (Carlita \u00b7 Parcel)', '')+'</div>';
+  h += '<div class="vip-print-page vip-print-nye flash-break"><div id="flashNyeHost"></div></div>';
+
   h += '<div class="flash-slide">'+_bpCoverHtml('Appendix', 'Tier breakdown \u00b7 This week \u00b7 All locations', '')+'</div>';
 
   venues.forEach(function(d, idx){
@@ -1039,6 +1042,10 @@ function renderVIP(venueIdx){
   });
 
   document.getElementById('vipBody').innerHTML = h;
+  try{
+    var nyeHost=document.getElementById('flashNyeHost');
+    if(nyeHost && typeof renderNyeTracker==='function') renderNyeTracker(nyeHost, true);
+  }catch(eNye){}
   flashFitSlides();
   try{
     var stHost=document.getElementById('flashPlStatusHost');

@@ -109,7 +109,6 @@ function buildSidebar() {
     {id:'leaderboard', ic:'&#9650;',  lb:'ROI Ranking'},
     {id:'vip',         ic:'&#9889;',  lb:'Weekly Flash'},
     {id:'forecast',    ic:'&#9650;',  lb:'Forecast'},
-    {id:'nye',         ic:'&#10022;', lb:'NYE Tracker'},
     {id:'data',        ic:'&#9776;',  lb:'DATA'}
   ]);
   var financeItems=[
