@@ -5336,9 +5336,9 @@ function _fcastPickupPct(dlt, tgt){
    am = the original forecast (Actual vs Target, Details, Pick up pace, Basel) + vs-yesterday.
    pm = high level by location only: every day of the location, now vs this morning vs yesterday. */
 var _fcastMode = 'am';
-function setFcastMode(m){ _fcastMode = (m==='pm') ? 'pm' : 'am'; renderForecast(); }
+function setFcastMode(m){ _fcastMode = (m==='pm'||m==='nye') ? m : 'am'; renderForecast(); }
 function _fcastSyncModeUI(){
-  ['am','pm'].forEach(function(k){
+  ['am','pm','nye'].forEach(function(k){
     var b = document.getElementById('fcastMode_'+k);
     if(b){ b.classList.toggle('on', _fcastMode===k); b.setAttribute('aria-pressed', _fcastMode===k?'true':'false'); }
   });
@@ -6637,7 +6637,11 @@ function renderBaselTracker(targetEl, forceAll, cmp){
 window._nyeVenueFilter = window._nyeVenueFilter || 'all';
 function setNyeVenueFilter(key){
   window._nyeVenueFilter = key || 'all';
-  renderNyeTracker();
+  if(typeof curView!=='undefined' && curView==='forecast' && _fcastMode==='nye'){
+    renderNyeTracker(document.getElementById('fcastBody'), false);
+  } else {
+    renderNyeTracker();
+  }
 }
 var NYE_VENUE_SPECS = [
   {key:'mila_lounge', name:'MILA Lounge', short:'MILA Lounge', color:'#be123c',
@@ -6953,6 +6957,11 @@ function renderForecast(venueIdx, view){
       /* Afternoon forecast: the Basel Tracker on one page, now vs this morning vs yesterday. */
       document.getElementById('fcastBody').innerHTML = _baselAfternoonHtml();
       document.getElementById('fcastMeta').textContent = 'Afternoon forecast = BASEL Tracker, one page \u00b7 now vs this morning\u2019s first sync and yesterday\u2019s first sync \u00b7 same snapshot as the UPDATE #2 email';
+      return;
+    }
+    if(_fcastMode==='nye'){
+      renderNyeTracker(document.getElementById('fcastBody'), false);
+      document.getElementById('fcastMeta').textContent = 'NYE Tracker \u00b7 MILA Mon\u2013Sat \u00b7 CN Lounge thru Sun \u00b7 Beach Club NYE (Carlita \u00b7 Parcel) & performances';
       return;
     }
 

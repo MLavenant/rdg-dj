@@ -1703,8 +1703,7 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
     window._nyeTracker = snap.val() || null;
     if(window._fbReady && typeof renderNyeTracker==='function'){
       if(curView==='nye') renderNyeTracker();
-      var nh=document.getElementById('flashNyeHost');
-      if(curView==='vip' && nh) renderNyeTracker(nh, true);
+      if(curView==='forecast' && typeof _fcastMode!=='undefined' && _fcastMode==='nye') renderNyeTracker(document.getElementById('fcastBody'), false);
     }
   });
 
@@ -1714,8 +1713,7 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
     var n = _applyForecastLive(live) || 0;
     if(window._fbReady && typeof renderNyeTracker==='function'){
       if(curView==='nye') renderNyeTracker();
-      var nh2=document.getElementById('flashNyeHost');
-      if(curView==='vip' && nh2) renderNyeTracker(nh2, true);
+      if(curView==='forecast' && typeof _fcastMode!=='undefined' && _fcastMode==='nye') renderNyeTracker(document.getElementById('fcastBody'), false);
     }
     if(window._fbReady && curView==='forecast') renderForecast();
     if(window._fbReady && curView==='vip') renderVIP();
