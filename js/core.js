@@ -109,6 +109,7 @@ function buildSidebar() {
     {id:'leaderboard', ic:'&#9650;',  lb:'ROI Ranking'},
     {id:'vip',         ic:'&#9889;',  lb:'Weekly Flash'},
     {id:'forecast',    ic:'&#9650;',  lb:'Forecast'},
+    {id:'nye',         ic:'&#10022;', lb:'NYE Tracker'},
     {id:'data',        ic:'&#9776;',  lb:'DATA'}
   ]);
   var financeItems=[
@@ -145,6 +146,7 @@ function selVenue(v) {
   if(curView==='forecast') renderForecast();
   if(curView==='finance' && typeof faFollowVenueTab==='function') faFollowVenueTab(v);
   if(curView==='basel' && typeof renderBaselTracker==='function') renderBaselTracker();
+  if(curView==='nye' && typeof renderNyeTracker==='function') renderNyeTracker();
   if(curView==='system')   renderSystem();
   if(curView==='ebitda')   renderEbitdaAccess();
 }
@@ -228,7 +230,7 @@ function setView(v) {
   try{
     if(_presenceRef) _presenceRef.update({view:v,lastSeen:firebase.database.ServerValue.TIMESTAMP});
   }catch(ePresence){}
-  ['calendar','resident','data','allshows','mrecap','leaderboard','budget','rolling','accounting','vip','forecast','basel','roi-rules','finance','system','ebitda','3d','access','inbox'].forEach(function(id){
+  ['calendar','resident','data','allshows','mrecap','leaderboard','budget','rolling','accounting','vip','forecast','basel','nye','roi-rules','finance','system','ebitda','3d','access','inbox'].forEach(function(id){
     var el = document.getElementById('view-'+id);
     if (!el) return;
     var on = id===v;
@@ -295,6 +297,11 @@ function setView(v) {
   if (v === 'basel') {
     clearGlobalCalChrome();
     if(typeof renderBaselTracker==='function') renderBaselTracker();
+    return;
+  }
+  if (v === 'nye') {
+    clearGlobalCalChrome();
+    if(typeof renderNyeTracker==='function') renderNyeTracker();
     return;
   }
   if (v === 'roi-rules') {
@@ -748,6 +755,24 @@ function ensureDefaultRoiFloorPlans(){
       p.updatedAt=new Date().toISOString();
       added=true;
     });
+  }
+  /* NYE 2026-12-31 (Carlita) at Casa Neos Beach Club also uses the Casa Neos Parcel (45 tables). */
+  if(!ROI_FLOOR_PLANS.fp_cnbc_nye_20261231){
+    ROI_FLOOR_PLANS.fp_cnbc_nye_20261231={
+      _uid:'fp_cnbc_nye_20261231',
+      label:'Casa Neos Parcel (NYE Carlita)',
+      venue:'Casa Neos Beach Club',
+      start:'2026-12-31',
+      end:'2026-12-31',
+      preset:'casa-neos-beach-club-basel',
+      sourceUrl:'https://www.casa-neos.com/casaneos-beach-club',
+      status:'ready',
+      plan:_fv3dPlanPayloadFromPreset('casa-neos-beach-club-basel'),
+      createdAt:'2026-12-10T00:00:00.000Z',
+      updatedAt:'2026-12-10T00:00:00.000Z',
+      seeded:true
+    };
+    added=true;
   }
   /* Backfill scraped GLB+tables+tiers onto older drops that only stored a preset key. */
   Object.keys(ROI_FLOOR_PLANS).forEach(function(uid){
@@ -1582,6 +1607,7 @@ function go() {
   else if (curView==='vip')         renderVIP();
   else if (curView==='forecast')    renderForecast();
   else if (curView==='basel' && typeof renderBaselTracker==='function') renderBaselTracker();
+  else if (curView==='nye' && typeof renderNyeTracker==='function') renderNyeTracker();
   else if (curView==='access' && typeof renderAccess==='function') renderAccess();
   else if (curView==='roi-rules'&&typeof renderRoiRulesPage==='function') renderRoiRulesPage();
   else if (curView==='budget'){

@@ -4319,14 +4319,14 @@ function exportViewPdf(viewId){
     function cleanup(){ document.body.classList.remove('printing-forecast','printing-vip','printing-page','printing-basel'); }
     var exportType=viewId||curView;
     var exportJob;
-    if(exportType==='basel'){
+    if(exportType==='basel' || exportType==='nye'){
       var bslPage=el.querySelector('.bsl-print-page');
       if(!bslPage){
         cleanup();
-        alert('Basel data has not synced yet');
+        alert((exportType==='nye'?'NYE':'Basel')+' data has not synced yet');
         return;
       }
-      filename='RDG-Basel-Tracker-'+new Date().toISOString().slice(0,10)+'.pdf';
+      filename=(exportType==='nye'?'RDG-NYE-Tracker-':'RDG-Basel-Tracker-')+new Date().toISOString().slice(0,10)+'.pdf';
       exportJob=_captureDomToCanvas(bslPage,1400).then(function(c){
         return _pdfFromCanvases([c], filename, false);
       });
@@ -4378,7 +4378,7 @@ function exportViewPdf(viewId){
     });
   }
   _ensurePdfLibs().then(function(){
-    if((viewId||curView)==='forecast'||(viewId||curView)==='vip'||(viewId||curView)==='basel') run();
+    if((viewId||curView)==='forecast'||(viewId||curView)==='vip'||(viewId||curView)==='basel'||(viewId||curView)==='nye') run();
     else if(window.html2pdf) run();
     else {
       var s=document.createElement('script');
@@ -6631,6 +6631,225 @@ function renderBaselTracker(targetEl, forceAll, cmp){
   if(meta) meta.textContent = (isAll
     ? 'MILA Lounge Tuesday–Sunday · Beach Club and CN Lounge Friday–Sunday'
     : venueSpan(data))+' · same sales method as Forecast, plus referrer';
+}
+
+/* ---- NYE Tracker (2026-12-28 .. 2027-01-03) ---- */
+window._nyeVenueFilter = window._nyeVenueFilter || 'all';
+function setNyeVenueFilter(key){
+  window._nyeVenueFilter = key || 'all';
+  renderNyeTracker();
+}
+var NYE_VENUE_SPECS = [
+  {key:'mila_lounge', name:'MILA Lounge', short:'MILA Lounge', color:'#be123c',
+   dates:['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02']},
+  {key:'casa_neos_lounge', name:'Casa Neos Lounge', short:'CN Lounge', color:'#0f766e',
+   dates:['2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03']},
+  {key:'casa_neos_bc', name:'Casa Neos Beach Club', short:'Beach Club', color:'#b45309',
+   dates:['2026-12-30','2026-12-31','2027-01-03']}
+];
+function _nyeIsParcel(venueName, dateStr){
+  return venueName==='Casa Neos Beach Club' && dateStr==='2026-12-31';
+}
+function _buildNyeTrackerData(){
+  if(window._nyeTracker && window._nyeTracker.venues && window._nyeTracker.venues.length){
+    return _baselActualize(window._nyeTracker);
+  }
+  var fcEvs = [];
+  if(window._forecastLiveRaw && window._forecastLiveRaw.events){
+    fcEvs = Array.isArray(window._forecastLiveRaw.events) ? window._forecastLiveRaw.events : Object.values(window._forecastLiveRaw.events);
+  } else if(typeof FORECAST_DATA!=='undefined' && Array.isArray(FORECAST_DATA)){
+    fcEvs = FORECAST_DATA;
+  }
+  var fcMap = {};
+  fcEvs.forEach(function(e){
+    if(!e || !e.venue || !e.date) return;
+    var k = e.venue+'|'+e.date;
+    if(!fcMap[k] || (+e.totalRevenue||0) > (+fcMap[k].totalRevenue||0)) fcMap[k] = e;
+  });
+  var schedMap = {};
+  var allSched = (typeof SCHED!=='undefined' && Array.isArray(SCHED)) ? SCHED : [];
+  allSched.forEach(function(r){
+    if(r && r.venue && r.d) schedMap[r.venue+'|'+r.d] = r;
+  });
+  var venues = NYE_VENUE_SPECS.map(function(sp){
+    var nights = sp.dates.map(function(ds){
+      var fc = fcMap[sp.name+'|'+ds] || null;
+      var sc = schedMap[sp.name+'|'+ds] || null;
+      var rev = fc ? (+fc.totalRevenue||+fc.revenue||0) : 0;
+      var bk = fc ? (+fc.bookedTables||+fc.bookings||0) : 0;
+      var dj = (fc && (fc.dj||fc.eventName)) || (sc && sc.dj) || '';
+      return {date:ds, dj:dj, totalRevenue:rev, bookings:bk, parcel:_nyeIsParcel(sp.name, ds)};
+    });
+    var vRev = nights.reduce(function(s,n){ return s+(+n.totalRevenue||0); }, 0);
+    var vBk = nights.reduce(function(s,n){ return s+(+n.bookings||0); }, 0);
+    return {key:sp.key, name:sp.name, totalRevenue:vRev, totalBookings:vBk, nights:nights, dates:sp.dates.slice(), referrers:[]};
+  });
+  var allDates = ['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03'];
+  var totRev = venues.reduce(function(s,v){ return s+v.totalRevenue; }, 0);
+  var totBk = venues.reduce(function(s,v){ return s+v.totalBookings; }, 0);
+  var raw = {
+    label:'NYE 2026–2027',
+    updatedAt:(window._forecastLiveRaw && window._forecastLiveRaw.updatedAt) || '',
+    dates:allDates,
+    venues:venues,
+    totalRevenue:totRev,
+    totalBookings:totBk,
+    nights:allDates.map(function(d){
+      var rev=0, bk=0;
+      venues.forEach(function(v){ (v.nights||[]).forEach(function(n){ if(n.date===d){ rev+=+n.totalRevenue||0; bk+=+n.bookings||0; } }); });
+      return {date:d, totalRevenue:rev, bookings:bk};
+    }),
+    referrers:[]
+  };
+  return _baselActualize(raw);
+}
+function renderNyeTracker(targetEl, forceAll){
+  var el = targetEl || document.getElementById('nyeBody');
+  if(!el) return;
+  var raw = _buildNyeTrackerData();
+  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function money(n){
+    n = +n||0;
+    if(Math.abs(n)>=1000) return '$'+Math.round(n).toLocaleString('en-US');
+    return '$'+Math.round(n);
+  }
+  function dayLabel(dateStr, opts){
+    var d = new Date(dateStr+'T12:00:00');
+    return isNaN(d.getTime()) ? dateStr : d.toLocaleDateString('en-US', opts||{weekday:'short', month:'short', day:'numeric'});
+  }
+  var venues = raw.venues || [];
+  var sel = forceAll ? 'all' : (window._nyeVenueFilter || 'all');
+  var data = raw;
+  if(sel!=='all'){
+    var found = venues.filter(function(v){ return v.key===sel; })[0];
+    if(found) data = found; else sel = 'all';
+  }
+  var isAll = (sel==='all');
+  function vShort(v){ return BASEL_VENUE_SHORT[v.key] || v.name || v.key; }
+  function vCol(v){ return BASEL_VENUE_COLORS[v.key] || '#475569'; }
+  function nightInv(venueName, ds){
+    if(_nyeIsParcel(venueName, ds)) return 45;
+    if(typeof _fcastTableInventory==='function'){
+      var inv = _fcastTableInventory({venue:venueName, date:ds});
+      if(inv && inv>0) return inv;
+    }
+    return venueName==='MILA Lounge'?19:(venueName==='Casa Neos Lounge'?16:30);
+  }
+  function nightTarget(venueName, ds){
+    try{
+      if(typeof getShows==='function'){
+        var sh = (getShows(venueName)||[]).filter(function(r){ return r.d===ds; })[0];
+        if(sh && typeof showTargets==='function'){
+          var t = showTargets(sh);
+          if(t && t.bs_m!=null && isFinite(+t.bs_m) && +t.bs_m>0) return +t.bs_m;
+        }
+      }
+    }catch(e){}
+    return null;
+  }
+  function spanInv(v){
+    return (v.nights||[]).reduce(function(s,n){ return s+nightInv(v.name, n.date); }, 0);
+  }
+  function spanTgt(v){
+    var sum=0, any=false;
+    (v.nights||[]).forEach(function(n){ var t=nightTarget(v.name, n.date); if(t!=null){ sum+=t; any=true; } });
+    return any?sum:null;
+  }
+  function occLabel(sold, inv){
+    if(!(inv>0)) return (sold||0)+' tables';
+    return (sold||0)+'/'+inv+' tables ('+Math.round((sold||0)/inv*100)+'%)';
+  }
+  function occW(sold, inv){ return inv>0 ? Math.min(100, Math.round((sold||0)/inv*100)) : 0; }
+  function vsTgt(rev, tgt){
+    if(!(tgt>0)) return '';
+    return Math.round((+rev||0)/tgt*100)+'% of '+money(tgt)+' target';
+  }
+  var total = +data.totalRevenue||0;
+  var dates = data.dates || [];
+  var nightsByDate = {};
+  (data.nights||[]).forEach(function(n){ nightsByDate[n.date]=n; });
+  var when = raw.updatedAt ? new Date(raw.updatedAt).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : '';
+
+  var h = '';
+  if(!forceAll && venues.length>1){
+    h += '<div class="bsl-pills no-print">';
+    h += '<button type="button" class="bsl-pill'+(isAll?' on':'')+'" onclick="setNyeVenueFilter(\'all\')">All venues</button>';
+    venues.forEach(function(v){
+      var on = !isAll && data.key===v.key;
+      h += '<button type="button" class="bsl-pill'+(on?' on':'')+'" style="'+(on?'background:'+vCol(v)+';border-color:'+vCol(v):'border-left:3px solid '+vCol(v))+'" onclick="setNyeVenueFilter(\''+v.key+'\')">'+esc(vShort(v))+'</button>';
+    });
+    h += '</div>';
+  }
+  h += '<div class="bsl-fit"><div class="bsl-print-page">';
+  var venueLine = 'MILA Mon Dec 28–Sat Jan 2 · CN Lounge Tue Dec 29–Sun Jan 3 · Beach Club NYE (Carlita · Parcel) & performances';
+  var totInv = isAll ? venues.reduce(function(s,v){ return s+spanInv(v); },0) : spanInv(data);
+  var totTgt = isAll ? venues.reduce(function(s,v){ var t=spanTgt(v); return t!=null?s+t:s; },0) : spanTgt(data);
+  h += '<div class="bsl-hero">'
+    + '<div><div class="bsl-hero-kicker">NYE 2026–2027</div>'
+    + '<div class="bsl-hero-title">NYE Tracker'+(isAll?'':' · '+esc(vShort(data)))+'</div>'
+    + '<div class="bsl-hero-sub">'+esc(venueLine)+'</div></div>'
+    + '<div class="bsl-hero-right"><div class="bsl-hero-total">'+money(total)+'</div>'
+    + '<div class="bsl-hero-sub">'+occLabel(data.totalBookings, totInv)+'</div>'
+    + (vsTgt(total, totTgt)?'<div class="bsl-hero-sub">'+vsTgt(total, totTgt)+'</div>':'')
+    + (when?'<div class="bsl-hero-upd">FourVenues · updated '+esc(when)+'</div>':'')
+    + '</div></div>';
+
+  if(isAll){
+    h += '<div class="bsl-section-hd">By venue</div><div class="bsl-venue-grid">';
+    venues.forEach(function(v){
+      var col=vCol(v), sold=+v.totalBookings||0, inv=spanInv(v), tgt=spanTgt(v);
+      h += '<div class="bsl-venue" style="border-left-color:'+col+'">'
+        + '<div class="bsl-venue-name" style="color:'+col+'">'+esc(vShort(v))+(v.key==='casa_neos_bc'?' <span class="nye-parcel-tag">NYE Carlita · Parcel</span>':'')+'</div>'
+        + '<div class="bsl-venue-total">'+money(v.totalRevenue)+'</div>'
+        + '<div class="bsl-day-meta">'+occLabel(sold, inv)+'</div>'
+        + (vsTgt(v.totalRevenue, tgt)?'<div class="bsl-vs-target">'+vsTgt(v.totalRevenue, tgt)+'</div>':'')
+        + '<div class="bsl-bar"><span style="width:'+occW(sold, inv)+'%;background:'+col+'"></span></div>'
+        + '<div class="bsl-venue-days">';
+      (v.nights||[]).forEach(function(n, i){
+        var c = baselDayColor(n.date, i);
+        h += '<div class="bsl-venue-day" style="background:'+c.soft+'"><span style="color:'+c.ink+'">'+dayLabel(n.date,{weekday:'short',day:'numeric'})+'</span><b>'+money(n.totalRevenue)+'</b><em>'+(n.bookings||0)+' tb</em>'
+          + (n.parcel?'<span class="nye-parcel-tag">Parcel</span>':'')
+          + (n._actual?_baselActualTag():'')
+          + '</div>';
+      });
+      h += '</div></div>';
+    });
+    h += '</div>';
+  }
+
+  h += '<div class="bsl-section-hd">By day</div>';
+  h += '<div class="bsl-day-grid" style="grid-template-columns:repeat('+Math.max(dates.length,1)+',minmax(0,1fr))">';
+  dates.forEach(function(d, i){
+    var n = nightsByDate[d] || {date:d, totalRevenue:0, bookings:0};
+    var c = baselDayColor(d, i);
+    var dayInv = isAll
+      ? venues.reduce(function(s,v){ return s+((v.nights||[]).some(function(x){ return x.date===d; })?nightInv(v.name,d):0); },0)
+      : nightInv(data.name, d);
+    var dayTgt = isAll
+      ? venues.reduce(function(s,v){ var has=(v.nights||[]).some(function(x){ return x.date===d; }); var t=has?nightTarget(v.name,d):null; return t!=null?s+t:s; },0)
+      : nightTarget(data.name, d);
+    var isParcelDay = (isAll ? venues.some(function(v){ return _nyeIsParcel(v.name, d); }) : _nyeIsParcel(data.name, d));
+    h += '<div class="bsl-day" style="border-top-color:'+c.bg+'">'
+      + '<div class="bsl-day-hd" style="background:'+c.bg+'"><span>'+dayLabel(d,{weekday:'short'})+'</span><span>'+dayLabel(d,{month:'short',day:'numeric'})+'</span></div>'
+      + '<div class="bsl-day-body">';
+    if(!isAll && n.dj) h += '<div class="bsl-day-dj" style="color:'+c.ink+'">'+esc(n.dj)+'</div>';
+    if(isParcelDay) h += '<div class="nye-parcel-tag">Carlita NYE · Parcel (45 tb)</div>';
+    h += '<div class="bsl-day-sales">'+money(n.totalRevenue)+'</div>'
+      + (n._actual?_baselActualTag():'')
+      + '<div class="bsl-day-meta">'+occLabel(n.bookings, dayInv)+'</div>'
+      + (vsTgt(n.totalRevenue, dayTgt)?'<div class="bsl-vs-target">'+vsTgt(n.totalRevenue, dayTgt)+'</div>':'')
+      + '<div class="bsl-bar"><span style="width:'+occW(n.bookings, dayInv)+'%;background:'+c.bg+'"></span></div>';
+    if(isAll){
+      venues.forEach(function(v){
+        var vn = (v.nights||[]).filter(function(x){ return x.date===d; })[0];
+        if(!vn) return;
+        h += '<div class="bsl-day-ref"><span class="bsl-day-ref-name" style="color:'+vCol(v)+'">'+esc(vShort(v))+(vn.dj?' · '+esc(vn.dj):'')+'</span><b>'+money(vn.totalRevenue)+'</b></div>';
+      });
+    }
+    h += '</div></div>';
+  });
+  h += '</div></div></div>';
+  el.innerHTML = h;
 }
 
 function renderForecast(venueIdx, view){

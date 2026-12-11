@@ -1698,10 +1698,17 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
     if(window._fbReady && curView==='basel' && typeof renderBaselTracker==='function') renderBaselTracker();
     if(window._fbReady && curView==='forecast' && typeof renderForecast==='function') renderForecast();
   });
+  window._nyeTracker = null;
+  window._fbDb.ref('rdg/nyeTracker').on('value', function(snap){
+    window._nyeTracker = snap.val() || null;
+    if(window._fbReady && curView==='nye' && typeof renderNyeTracker==='function') renderNyeTracker();
+  });
 
   window._fbDb.ref('rdg/forecastLive').on('value', function(snap){
     var live = snap.val() || null;
+    window._forecastLiveRaw = live;
     var n = _applyForecastLive(live) || 0;
+    if(window._fbReady && curView==='nye' && typeof renderNyeTracker==='function') renderNyeTracker();
     if(window._fbReady && curView==='forecast') renderForecast();
     if(window._fbReady && curView==='vip') renderVIP();
     var meta = document.getElementById('fcastMeta');

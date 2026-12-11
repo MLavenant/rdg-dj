@@ -477,9 +477,27 @@ body.session-locked .shell{pointer-events:none;user-select:none}
 .fcast-tbl td{padding:6px 10px;border-bottom:0.5px solid var(--hair);text-align:center;white-space:nowrap}
 .fcast-tbl tr:hover td{background:var(--hover,rgba(0,0,0,.03))}
 .fcast-tbl th.left,.fcast-tbl td.left{text-align:left}
-#view-basel.view-on{display:flex!important;flex:1;min-height:0;flex-direction:column;overflow:hidden}
-#view-basel .pg-section{flex:0 0 auto;padding-top:8px;padding-bottom:4px}
-#view-basel #baselBody.fcast-wrap{flex:1;min-height:0;overflow:hidden;padding:4px 10px 6px;gap:4px}
+#view-basel.view-on,#view-nye.view-on{display:flex!important;flex:1;min-height:0;flex-direction:column;overflow:hidden}
+#view-basel .pg-section,#view-nye .pg-section{flex:0 0 auto;padding-top:8px;padding-bottom:4px}
+#view-basel #baselBody.fcast-wrap,#view-nye #nyeBody.fcast-wrap{flex:1;min-height:0;overflow:hidden;padding:4px 10px 6px;gap:4px}
+#view-nye .bsl-pills{flex:0 0 auto;margin-bottom:4px}
+#view-nye .bsl-fit{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto}
+#view-nye .bsl-print-page{gap:6px;width:100%}
+#view-nye .bsl-hero{padding:8px 12px;border-radius:10px}
+#view-nye .bsl-hero-title{font-size:18px}
+#view-nye .bsl-hero-total{font-size:22px}
+#view-nye .bsl-hero-sub,#view-nye .bsl-hero-upd{font-size:10px;margin-top:2px}
+#view-nye .bsl-section-hd{margin-top:0;font-size:10px}
+#view-nye .bsl-venue{padding:6px 8px}
+#view-nye .bsl-venue-total{font-size:16px;margin-top:0}
+#view-nye .bsl-day-grid{min-width:0;gap:6px}
+#view-nye .bsl-day{min-width:0;overflow:hidden}
+#view-nye .bsl-day-hd{padding:4px 8px;font-size:10px}
+#view-nye .bsl-day-body{padding:6px 8px}
+#view-nye .bsl-day-sales{font-size:16px;margin-top:1px}
+#view-nye .bsl-day-meta{font-size:10px}
+#view-nye .bsl-vs-target{font-size:10px;font-weight:800;color:#0f172a;line-height:1.2;margin-top:1px}
+.nye-parcel-tag{display:inline-block;margin-top:3px;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-size:9px;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
 #view-basel .bsl-pills{flex:0 0 auto;margin-bottom:4px}
 #view-basel .bsl-fit{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto}
 #view-basel .bsl-print-page{gap:6px;width:100%}
