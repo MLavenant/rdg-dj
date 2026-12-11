@@ -4617,6 +4617,27 @@ function _buildForecastFlashEmailPack(opts){
         });
       });
     });
+    if(!pm && window._nyeTracker && window._nyeTracker.nights) chain=chain.then(function(){
+      _fcastMode='nye';
+      renderForecast();
+      document.body.classList.add('printing-forecast');
+      var el=document.getElementById('view-forecast');
+      var pg=el&&el.querySelector('.bsl-print-page');
+      if(!pg){ document.body.classList.remove('printing-forecast'); return; }
+      return _captureDomToCanvas(pg, 1400, {scale:1.35}).then(function(cn){
+        document.body.classList.remove('printing-forecast');
+        var snapJpegNye=cn.toDataURL('image/jpeg',0.82);
+        var pdfNameNye='RDG-NYE-Tracker-W'+weekNum+'.pdf';
+        return _pdfFromCanvases([cn], pdfNameNye, true, 0.82).then(function(pdfBlob){
+          return _blobToBase64(pdfBlob).then(function(pdfB64){
+            results.push({
+              venue:'NYE Tracker', short:'NYE', pdfName:pdfNameNye, pdfB64:pdfB64,
+              snapB64:snapJpegNye.split(',')[1]||'', cid:'snapnye@rdg'
+            });
+          });
+        });
+      });
+    });
     if(pm) chain=chain.then(function(){
       /* Afternoon: one page = the Basel Tracker with now vs this morning vs yesterday. */
       renderForecast();
