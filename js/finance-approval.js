@@ -201,7 +201,7 @@ function faFinanceShort(st){
   if(st==='Finance declined') return 'Declined';
   return st;
 }
-function faSetFinance(show, status, why){
+function faSetFinance(show, status, why, extra){
   if(!faFinanceTrack(show)) return false;
   var key=faKey(show);
   if(!key) return false;
@@ -213,6 +213,7 @@ function faSetFinance(show, status, why){
     at:new Date().toISOString(),
     why:why||'manual'
   };
+  if(extra){ for(var ek in extra){ if(Object.prototype.hasOwnProperty.call(extra, ek)) rec[ek]=extra[ek]; } }
   FINANCE_STATUS[key]=rec;
   if(!status && FA_FIN.indexOf(faRawDjStatus(show))>=0){
     faClearDjStatus(show);
@@ -296,13 +297,24 @@ function faOnFeeChange(before, rec){
     return false;
   }
   var st=faFinanceStatus(before);
+  /* A night sent back to Super Owner by a fee move (above $30K, or over budget) returns to Finance Approved
+     automatically once its fee is $30K or under and the month is back within budget. */
+  if(st==='Finance to Approve'){
+    var pendRec=FINANCE_STATUS[faKey(rec)];
+    if(pendRec&&pendRec.fromApproved&&newFee<=30000&&faMonthOnBudget(rec)){
+      faSetFinance(rec, 'Finance Approved', 'fee back to '+newFee+' within budget, auto-approved');
+      return false;
+    }
+  }
   if(st==='Finance Approved'){
     var stored=FINANCE_STATUS[faKey(before)];
     var approved=stored&&stored.fee!=null&&isFinite(+stored.fee)?+stored.fee:oldFee;
     if(newFee>approved){
+      /* Above $30K always goes back to Super Owner, even inside budget. */
+      var toGreg=newFee>30000;
       /* Already approved (Owner, or auto-approved under $5K) and the month is still within the Guest DJ budget:
          the night stays Finance Approved at the new fee. No re-approval. */
-      if(approved>0 && faMonthOnBudget(rec)){
+      if(!toGreg && approved>0 && faMonthOnBudget(rec)){
         var kUp=faKey(rec);
         if(kUp){
           var recUp={
@@ -317,7 +329,7 @@ function faOnFeeChange(before, rec){
         }
         return false;
       }
-      faSetFinance(rec, 'Finance to Approve', 'fee raised over budget from '+approved+' to '+newFee);
+      faSetFinance(rec, 'Finance to Approve', toGreg?'fee raised above $30K from '+approved+' to '+newFee:'fee raised over budget from '+approved+' to '+newFee, {fromApproved:true});
       return !!faDjStatus(before);
     }
     return false;
