@@ -346,6 +346,7 @@ var FV_CNL_NEW_GLB = 'https://fvwebs-storage.fourvenues.com/casa-neos/lounge/mod
 var FV_CNL_OCT_GLB = 'https://fvwebs-storage.fourvenues.com/casa-neos/lounge/model-new.glb?v=4';
 var FV_CNBC_NEW_GLB = 'https://fvwebs-storage.fourvenues.com/casa-neos/new.glb?v=7';
 var FV_CNBC_OCT17_GLB = 'https://fvwebs-storage.fourvenues.com/casa-neos/new.glb?v=8';
+var FV_CNBC_DEC2026_GLB = 'https://fvwebs-storage.fourvenues.com/casa-neos/new.glb?v=10';
 var FV_CNBC_BASEL_GLB = 'https://fvwebs-storage.fourvenues.com/casa-neos/neos-big.glb?v=7';
 /* Live casa-neos.com Beach Club rates for Art Basel only. Other dates stay on the current waterfront plan. */
 var FV_CNBC_BASEL_NIGHT_MINS = {
@@ -369,6 +370,7 @@ var FV_3D_PLAN_PRESETS = {
   'casa-neos-beach-club-summer':{label:'CNBC — Sunset Rituals rooftop', modelKey:'casa-neos-beach-club', tableKey:'casa-neos-beach-club-summer', modelUrl:FV_CNBC_SUMMER_GLB, badge:'Sunset Rituals · Summer rooftop', badgeColor:'#0f766e'},
   'casa-neos-beach-club-new':{label:'CNBC — Sunset Rituals waterfront (Oct 5, 2026+)', modelKey:'casa-neos-beach-club', tableKey:'casa-neos-beach-club-new', modelUrl:FV_CNBC_NEW_GLB, badge:'Sunset Rituals · Waterfront + slips', badgeColor:'#c2410c', sourceUrl:'https://beachclub.casa-neos.com/'},
   'casa-neos-beach-club-oct17':{label:'Casa Neos Beach Club', modelKey:'casa-neos-beach-club', tableKey:'casa-neos-beach-club-oct17', modelUrl:FV_CNBC_OCT17_GLB, badge:'Casa Neos Beach Club', badgeColor:'#c2410c', sourceUrl:'https://beachclub.casa-neos.com/'},
+  'casa-neos-beach-club-dec2026':{label:'CASA NEOS BC DECEMBER', modelKey:'casa-neos-beach-club', tableKey:'casa-neos-beach-club-dec2026', modelUrl:FV_CNBC_DEC2026_GLB, badge:'CASA NEOS BC DECEMBER', badgeColor:'#c2410c', sourceUrl:'https://www.casa-neos.com/casaneos-beach-club'},
   'casa-neos-beach-club-basel':{label:'Casa Neos Parcel', modelKey:'casa-neos-beach-club', tableKey:'casa-neos-beach-club-basel', modelUrl:FV_CNBC_BASEL_GLB, badge:'Casa Neos Parcel', badgeColor:'#b45309', sourceUrl:'https://www.casa-neos.com/casaneos-beach-club'}
 };
 /* Fixed booking-site URLs. Refresh scrapes these (same link every time → BOOK YOUR TABLE → 3D plan). */
@@ -448,6 +450,15 @@ var FV_3D_TABLES = {
     {name:'PLATINUM',color:'rgb(158,158,158)',minimum:3500,capacity:8,tables:['31','32','33','34','35','36','42','43','46','54','55','56']},
     {name:'GOLD',color:'rgb(251,192,45)',minimum:3000,capacity:8,tables:['19','20','21','22','23','24','25','26','27']},
     {name:'SLIP',color:'rgb(96,165,250)',minimum:5000,capacity:8,tables:['D4','D5']}
+  ],
+  /* CASA NEOS BC DECEMBER — active from Dec 12, 2026 (new.glb?v=10).
+     31 tables: Diamond×8 ($3k, 10p) · Gold×9 ($2k, 8p) · Essential×4 ($1.5k, 8p) · Reserve×5 ($1k, 8p) · Slip×5 ($2.5k, 25p). */
+  'casa-neos-beach-club-dec2026':[
+    {name:'DIAMOND',color:'rgb(96,165,250)',minimum:3000,capacity:10,tables:['33','34','46','51','52','53','54','55']},
+    {name:'GOLD',color:'rgb(234,179,8)',minimum:2000,capacity:8,tables:['31','32','35','36','41','42','43','44','45']},
+    {name:'ESSENTIAL',color:'rgb(22,163,74)',minimum:1500,capacity:8,tables:['24','25','26','27']},
+    {name:'RESERVE',color:'rgb(248,72,52)',minimum:1000,capacity:8,tables:['19','20','21','22','23']},
+    {name:'SLIP',color:'rgb(96,165,250)',minimum:2500,capacity:25,tables:['D1','D2','D3','D4','D5']}
   ],
   /* Art Basel — live casa-neos.com/casaneos-beach-club map, Fri Dec 4 – Sun Dec 6 2026 only.
      Essential×4 · Premier×10 · Grand×2 · Select×4 · Signature×15 · Reserve×5 · Slip×5 = 45 tables (floor plan as of Dec 4).
@@ -1982,18 +1993,23 @@ function ensureCnbcCurrentRules(){
   if(!current) return;
   current.label='Casa Neos Beach Club Current';
   current.appliesTo='Casa Neos Beach Club';
-  /* Casa Neos Beach Club and Casa Neos Parcel are the only active plans.
-     A saved Parcel choice stays. Retired plans fall back to Casa Neos Beach Club. */
-  if(current.floorPlan!=='casa-neos-beach-club-oct17' && current.floorPlan!=='casa-neos-beach-club-basel'){
-    current.floorPlan='casa-neos-beach-club-oct17';
+  /* CASA NEOS BC DECEMBER, Casa Neos Beach Club, and Casa Neos Parcel are the active plans.
+     Retired plans fall back to CASA NEOS BC DECEMBER. */
+  if(current.floorPlan!=='casa-neos-beach-club-dec2026' && current.floorPlan!=='casa-neos-beach-club-oct17' && current.floorPlan!=='casa-neos-beach-club-basel'){
+    current.floorPlan='casa-neos-beach-club-dec2026';
   }
-  if(!current.tableCats || current.tableCats.join('|')!=='Diamond|Prestige|Platinum|Gold'){
-    current.tableCats=['Diamond','Prestige','Platinum','Gold'];
+  var wantCats=(current.floorPlan==='casa-neos-beach-club-dec2026')
+    ? ['Diamond','Gold','Essential','Reserve','Slip']
+    : ['Diamond','Prestige','Platinum','Gold'];
+  if(!current.tableCats || current.tableCats.join('|')!==wantCats.join('|')){
+    current.tableCats=wantCats.slice();
     (current.tiers||[]).forEach(function(tier){
       ['High','Low'].forEach(function(season){
         Object.keys(tier[season]||{}).forEach(function(day){
           var old=(tier[season][day]&&tier[season][day].tables)||{};
-          tier[season][day].tables={Diamond:+old.Diamond||0,Prestige:+old.Prestige||0,Platinum:+old.Platinum||0,Gold:+old.Gold||0};
+          var next={};
+          wantCats.forEach(function(c){ next[c]=+old[c]||0; });
+          tier[season][day].tables=next;
         });
       });
     });
@@ -2147,11 +2163,13 @@ function roiRulesTabVisible(key){
 /* Active Beach Club plans only. Classic, rooftop, and the Oct 5 waterfront stay on the nights that already use them. */
 function roiActiveBeachFloorPlans(){
   return [
+    {v:'casa-neos-beach-club-dec2026', l:'CASA NEOS BC DECEMBER'},
     {v:'casa-neos-beach-club-oct17', l:'Casa Neos Beach Club'},
     {v:'casa-neos-beach-club-basel', l:'Casa Neos Parcel'}
   ];
 }
 function roiFloorPlanPublicName(preset){
+  if(preset==='casa-neos-beach-club-dec2026') return 'CASA NEOS BC DECEMBER';
   if(preset==='casa-neos-beach-club-oct17') return 'Casa Neos Beach Club';
   if(preset==='casa-neos-beach-club-basel') return 'Casa Neos Parcel';
   return '';

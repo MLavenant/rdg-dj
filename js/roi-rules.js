@@ -1708,7 +1708,7 @@ function renderRoiFloorPlansSection(){
 
   var list=_roiFpList().filter(function(p){
     if(!p||p._uid==='__draft_preview__') return false;
-    return p.preset==='casa-neos-beach-club-oct17' || p.preset==='casa-neos-beach-club-basel' || p.preset==='casa-neos-lounge-oct' || p.preset==='mila-lounge';
+    return p.preset==='casa-neos-beach-club-dec2026' || p.preset==='casa-neos-beach-club-oct17' || p.preset==='casa-neos-beach-club-basel' || p.preset==='casa-neos-lounge-oct' || p.preset==='mila-lounge';
   });
   h+='<div class="roi-special-list" style="margin-top:18px">';
   h+='<div class="roi-section-title">Scheduled plans'+(list.length?' <span class="roi-page-hint" style="font-weight:600">('+list.length+')</span>':'')+'</div>';
