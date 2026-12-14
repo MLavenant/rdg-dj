@@ -4742,13 +4742,22 @@ function prepareVipFlashEmail(){
     document.body.classList.add('printing-vip');
     var el=document.getElementById('view-vip');
     if(!el) throw new Error('Weekly Flash view missing');
-    var summary=el.querySelector('.vip-print-page2');
-    if(!summary || typeof flashPdfTargets!=='function' || flashPdfTargets().length<2) throw new Error('Weekly Flash sections missing');
-    var width=Math.max(1200,Math.ceil(summary.scrollWidth||el.getBoundingClientRect().width||0));
+    var summaries=[].slice.call(el.querySelectorAll('.vip-print-page2'));
+    if(!summaries.length || typeof flashPdfTargets!=='function' || flashPdfTargets().length<2) throw new Error('Weekly Flash sections missing');
     var capOpts={scale:1.35};
     return flashCaptureCanvases().then(function(canvases){
-      return _captureDomToCanvas(summary, width, capOpts).then(function(shot){
-        var jpeg=shot.toDataURL('image/jpeg',0.82);
+      return Promise.all(summaries.map(function(node){
+        var w=Math.max(1200,Math.ceil(node.scrollWidth||el.getBoundingClientRect().width||0));
+        return _captureDomToCanvas(node, w, capOpts);
+      })).then(function(shots){
+        var inlines=[];
+        var imgHtml='';
+        shots.forEach(function(shot, si){
+          var cid='vipweek'+si+'@rdg';
+          var jpeg=shot.toDataURL('image/jpeg',0.82);
+          inlines.push({cid:cid, filename:'last-week-performance-'+(si+1)+'.jpg', contentType:'image/jpeg', base64:jpeg.split(',')[1]||''});
+          imgHtml+='<img src="cid:'+cid+'" alt="Last week performance '+(si+1)+'" style="max-width:100%;border:1px solid #e5e5ea;border-radius:8px;display:block;margin-top:'+(si?'12px':'16px')+'"/>';
+        });
         var pdfName='RDG-DJ-ROI-Performance-W'+weekNum+'.pdf';
         return flashPdfFromCanvases(canvases, pdfName, true, 0.82).then(function(pdfBlob){
           return _blobToBase64(pdfBlob).then(function(pdfB64){
@@ -4770,10 +4779,17 @@ function prepareVipFlashEmail(){
               if(!v) return;
               var sentence=blurb(v);
               sentence.split(/\n\n/).forEach(function(para, pi){
-                if(para.trim()) html+='<p style="margin:'+(pi?'4px':'16px')+' 0 10px">'+_escHtml(para.trim())+'</p>';
+                var t=para.trim();
+                if(!t) return;
+                var esc=_escHtml(t);
+                if(pi===0){
+                  var pref=_escHtml(name)+':';
+                  if(esc.indexOf(pref)===0) esc='<b>'+pref+'</b>'+esc.slice(pref.length);
+                }
+                html+='<p style="margin:'+(pi?'4px':'16px')+' 0 10px">'+esc+'</p>';
               });
             });
-            html+='<img src="cid:vipweek@rdg" alt="Last week performance" style="max-width:100%;border:1px solid #e5e5ea;border-radius:8px;display:block;margin-top:16px"/>';
+            html+=imgHtml;
             html+='<p style="margin-top:18px;font-size:12px;color:#8e8e93">Full Weekly Flash PDF attached.</p>';
             html+='</div>';
             var eml=_buildForecastFlashEml({
@@ -4781,7 +4797,7 @@ function prepareVipFlashEmail(){
               cc:_VIP_EMAIL_CC,
               subject:subject,
               htmlBody:html,
-              inlines:[{cid:'vipweek@rdg', filename:'last-week-performance.jpg', contentType:'image/jpeg', base64:jpeg.split(',')[1]||''}],
+              inlines:inlines,
               attachments:[{filename:pdfName, contentType:'application/pdf', base64:pdfB64}]
             });
             _openBlobInApp(eml, 'DJ-ROI-Performance-Analysis-W'+weekNum+'.eml');

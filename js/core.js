@@ -454,8 +454,8 @@ var FV_3D_TABLES = {
   /* CASA NEOS BC DECEMBER — active from Dec 12, 2026 (new.glb?v=10).
      31 tables: Diamond×8 ($3k, 10p) · Gold×9 ($2k, 8p) · Essential×4 ($1.5k, 8p) · Reserve×5 ($1k, 8p) · Slip×5 ($2.5k, 25p). */
   'casa-neos-beach-club-dec2026':[
-    {name:'DIAMOND',color:'rgb(96,165,250)',minimum:3000,capacity:10,tables:['33','34','46','51','52','53','54','55']},
-    {name:'GOLD',color:'rgb(234,179,8)',minimum:2000,capacity:8,tables:['31','32','35','36','41','42','43','44','45']},
+    {name:'DIAMOND',color:'rgb(96,165,250)',minimum:3000,capacity:10,tables:['46','47','51','52','53','54','55','56']},
+    {name:'GOLD',color:'rgb(234,179,8)',minimum:2000,capacity:8,tables:['31','32','33','34','35','36','41','42','43']},
     {name:'ESSENTIAL',color:'rgb(22,163,74)',minimum:1500,capacity:8,tables:['24','25','26','27']},
     {name:'RESERVE',color:'rgb(248,72,52)',minimum:1000,capacity:8,tables:['19','20','21','22','23']},
     {name:'SLIP',color:'rgb(96,165,250)',minimum:2500,capacity:25,tables:['D1','D2','D3','D4','D5']}
