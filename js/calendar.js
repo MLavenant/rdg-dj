@@ -2881,21 +2881,8 @@ function _flashVenueRecap(d){
     }).filter(Boolean);
     if(bits.length) roiParen=' ('+bits.join(', ')+')';
   }
-  var closeBit='';
-  var close=miss.filter(function(s){
-    var gap=(+s.bsMin||0)-(+s.bsActual||0);
-    var ra=_flashShowRoi(s), rt=_flashShowRoiTarget(s);
-    return gap>0 && (gap<=1500 || (ra!=null && rt!=null && (rt-ra)<=0.4));
-  });
-  if(close.length===1){
-    var c=close[0];
-    var gap=(+c.bsMin||0)-(+c.bsActual||0);
-    var ra=_flashRoiX(_flashShowRoi(c)), rt=_flashRoiX(_flashShowRoiTarget(c));
-    closeBit=_flashSay(seed+'|close', [
-      ', and {dj} missed by only {gap}{roi}',
-      ', with {dj} missing by only {gap}{roi}',
-      ', and the close miss was {dj}, by {gap}{roi}'
-    ], {dj:_flashDjPretty(c.dj), gap:_flashMoney(gap), roi:(ra&&rt?' ('+ra+'x vs '+rt+'x)':'')});
+  function _isSkipMilaWed(vName, dt){
+    return vName==='MILA Lounge' && dt && new Date(dt+'T12:00:00Z').getUTCDay()===3;
   }
   var tableBit=tblB>0?_flashSay(seed+'|tables', [
     ' and {a} of {b} tables sold',
@@ -2903,18 +2890,29 @@ function _flashVenueRecap(d){
     ', with {a} of {b} tables sold'
   ], {a:String(tblA), b:String(tblB)}):'';
   var open=_flashSay(seed+'|open', [
-    '{name}: Last week {beat} of {n} {show} beat {their} ROI target{roi}{close}, with BS of {bs} vs a {min} minimum ({delta}){tables}.',
-    '{name}: {beat} of {n} {show} cleared the ROI target last week{roi}{close}, with BS of {bs} against a {min} minimum ({delta}){tables}.',
-    '{name}: ROI was {beat} for {n} last week{roi}{close}. BS landed at {bs} versus a {min} minimum ({delta}){tables}.',
-    '{name}: The ROI target was beaten on {beat} of {n} {show} last week{roi}{close}. Bottle sales were {bs}, against a {min} minimum ({delta}){tables}.'
+    '{name}: Last week {beat} of {n} {show} beat {their} ROI target{roi}, with BS of {bs} vs a {min} minimum ({delta}){tables}.',
+    '{name}: {beat} of {n} {show} cleared the ROI target last week{roi}, with BS of {bs} against a {min} minimum ({delta}){tables}.',
+    '{name}: ROI was {beat} for {n} last week{roi}. BS landed at {bs} versus a {min} minimum ({delta}){tables}.',
+    '{name}: The ROI target was beaten on {beat} of {n} {show} last week{roi}. Bottle sales were {bs}, against a {min} minimum ({delta}){tables}.'
   ], {
     name:name, beat:String(beat.length), n:String(measured.length),
     show:measured.length===1?'show':'shows', their:measured.length===1?'its':'their',
-    roi:roiParen, close:closeBit, bs:_flashMoney(bs), min:_flashMoney(min),
+    roi:roiParen, bs:_flashMoney(bs), min:_flashMoney(min),
     delta:_flashMoney(bs-min, true), tables:tableBit
   });
 
   var sentences=[open];
+  var namedMiss=miss.filter(function(s){ return !_isSkipMilaWed(name, s.date); });
+  if(namedMiss.length){
+    var missBits=namedMiss.map(function(s){
+      var ra=_flashRoiX(_flashShowRoi(s)), rt=_flashRoiX(_flashShowRoiTarget(s));
+      var det=[];
+      if(ra&&rt) det.push(ra+'x vs '+rt+'x');
+      if(+s.bsMin>0) det.push(_flashMoney(s.bsActual)+' vs '+_flashMoney(s.bsMin)+' min');
+      return _flashDjPretty(s.dj)+(det.length?' ('+det.join(', ')+')':'');
+    });
+    sentences.push('Missed target: '+missBits.join(', ')+'.');
+  }
 
   /* Records against every earlier week and night on the calendar. */
   var priorWeeks={}, priorNights=[];
@@ -2953,12 +2951,6 @@ function _flashVenueRecap(d){
           'Bottle sales have not been this low since the week of {date}.',
           'This is the softest week since the week of {date}.'
         ], {date:longDate(lastLower)}));
-      } else if(since){
-        sentences.push(_flashSay(seed+'|sincewk', [
-          'It is the best week since the week of {date}.',
-          'The last higher week was the week of {date}.',
-          'Not since the week of {date} has the calendar been higher.'
-        ], {date:longDate(since)}));
       }
     }
   }
@@ -3020,7 +3012,7 @@ function _flashVenueRecap(d){
     yAny=true; yBs+=prev.bs; yFee+=prev.fee||0;
     if(prev.min!=null){ yN++; if(prev.bs>=prev.min) yBeat++; }
     var ch=_flashPctChg(+s.bsActual||0, prev.bs);
-    if(ch!=null && Math.abs(ch)>=15) nightCmp.push(_flashFill(nightTpl, {
+    if(ch!=null && Math.abs(ch)>=15 && !_isSkipMilaWed(name, s.date)) nightCmp.push(_flashFill(nightTpl, {
       poss:_flashPoss(_flashDjPretty(s.dj)), dj:_flashDjPretty(s.dj), day:_flashDayName(s.date),
       pct:_flashChgTxt(ch), now:_flashMoney(s.bsActual), then:_flashMoney(prev.bs)
     }));
@@ -3087,10 +3079,10 @@ function _flashVenueRecap(d){
     /* A few hundred dollars under a five-figure minimum is not the gap. */
     if(avg<x.min*0.85) soft.push({t:t, bit:bit, all:x.softN===x.nights}); else healthy.push(bit);
   });
-  var thin=shows.filter(function(s){ return +s.tablesBudget>=8 && (+s.tablesActual||0)/(+s.tablesBudget)<0.4; });
+  var thin=shows.filter(function(s){ return !_isSkipMilaWed(name, s.date) && +s.tablesBudget>=8 && (+s.tablesActual||0)/(+s.tablesBudget)<0.4; });
   var gapNights=thin.slice();
   ((d&&d.shows)||[]).forEach(function(s){
-    if(!s||!s.date||+s.tablesBudget<8||+s.tablesActual>0||+s.bsActual>0) return;
+    if(!s||!s.date||_isSkipMilaWed(name, s.date)||+s.tablesBudget<8||+s.tablesActual>0||+s.bsActual>0) return;
     if(gapNights.some(function(g){ return g.date===s.date; })) return;
     gapNights.push(s);
   });
