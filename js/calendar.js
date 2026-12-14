@@ -4702,14 +4702,14 @@ var _VIP_EMAIL_TO = [
   'marine@rivieradininggroup.com'
 ];
 var _VIP_EMAIL_CC = [
+  'matthias@rivieradininggroup.com',
   'w.fily@casa-neos.com',
   'anzou@casaneoslounge.com',
   'goran@milarestaurant.com',
   'e.leroux@rivieradininggroup.com'
 ];
 
-function prepareVipFlashEmail(){
-  var btn=document.getElementById('vipEmailBtn');
+function _buildVipFlashEmailPack(){
   var prevView=curView;
   var weekOffset=_vipWeekOffset;
   var pack=_vipCollectFlashVenues(weekOffset);
@@ -4720,15 +4720,11 @@ function prepareVipFlashEmail(){
   var priorPack=_vipCollectFlashVenues(weekOffset+1);
   var priorRoi=_vipRoiWeekStats(priorPack.venues);
   var subject='DJ ROI Performance Analysis : Week '+weekNum;
-  if(btn){ btn.disabled=true; btn.textContent='Preparing email…'; }
-
   function restore(){
     if(prevView!=='vip') setView(prevView);
     else { curView='vip'; renderVIP(); }
-    if(btn){ btn.disabled=false; btn.textContent='Send all emails'; }
   }
-
-  _ensurePdfLibs().then(function(){
+  return _ensurePdfLibs().then(function(){
     if(curView!=='vip') setView('vip');
     renderVIP();
     document.body.classList.add('printing-vip');
@@ -4784,24 +4780,46 @@ function prepareVipFlashEmail(){
             html+=imgHtml;
             html+='<p style="margin-top:18px;font-size:12px;color:#8e8e93">Full Weekly Flash PDF attached.</p>';
             html+='</div>';
-            var eml=_buildForecastFlashEml({
-              to:_VIP_EMAIL_TO,
-              cc:_VIP_EMAIL_CC,
+            restore();
+            return {
+              to:_VIP_EMAIL_TO.slice(),
+              cc:_VIP_EMAIL_CC.slice(),
               subject:subject,
+              weekKey:weekKey,
+              weekNum:weekNum,
               htmlBody:html,
               inlines:inlines,
               attachments:[{filename:pdfName, contentType:'application/pdf', base64:pdfB64}]
-            });
-            _openBlobInApp(eml, 'DJ-ROI-Performance-Analysis-W'+weekNum+'.eml');
-            restore();
+            };
           });
         });
       });
     });
   }).catch(function(err){
-    console.warn('VIP flash email prepare failed', err);
     document.body.classList.remove('printing-vip');
     restore();
+    throw err;
+  });
+}
+window._buildVipFlashEmailPack = _buildVipFlashEmailPack;
+
+function prepareVipFlashEmail(){
+  var btn=document.getElementById('vipEmailBtn');
+  if(btn){ btn.disabled=true; btn.textContent='Preparing email…'; }
+  _buildVipFlashEmailPack().then(function(pack){
+    var eml=_buildForecastFlashEml({
+      to:pack.to,
+      cc:pack.cc,
+      subject:pack.subject,
+      htmlBody:pack.htmlBody,
+      inlines:pack.inlines,
+      attachments:pack.attachments
+    });
+    _openBlobInApp(eml, 'DJ-ROI-Performance-Analysis-W'+pack.weekNum+'.eml');
+    if(btn){ btn.disabled=false; btn.textContent='Send all emails'; }
+  }).catch(function(err){
+    console.warn('VIP flash email prepare failed', err);
+    if(btn){ btn.disabled=false; btn.textContent='Send all emails'; }
     alert('Could not prepare the Weekly Flash email. '+(err&&err.message?err.message:'Check your network and try again.'));
   });
 }
