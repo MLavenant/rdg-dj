@@ -1019,10 +1019,13 @@ function roiStandingRulesPreset(venue, dateStr){
     var mila=VENUE_ROI_RULES['MILA Lounge'];
     return (mila&&mila.floorPlan&&mila.floorPlan!=='auto')?mila.floorPlan:'mila-lounge';
   }
-  if(venue==='Casa Neos Beach Club' && dateStr>='2026-10-17'){
+  if(venue==='Casa Neos Beach Club' && dateStr>='2026-12-12'){
     if(typeof ensureCnbcCurrentRules==='function') ensureCnbcCurrentRules();
-    var cur=VENUE_ROI_RULES[CNBC_CURRENT_KEY];
-    return (cur&&cur.floorPlan&&cur.floorPlan!=='auto')?cur.floorPlan:'casa-neos-beach-club-oct17';
+    var curDec=VENUE_ROI_RULES[CNBC_CURRENT_KEY];
+    return (curDec&&curDec.floorPlan&&curDec.floorPlan!=='auto')?curDec.floorPlan:'casa-neos-beach-club-dec2026';
+  }
+  if(venue==='Casa Neos Beach Club' && dateStr>='2026-10-17'){
+    return 'casa-neos-beach-club-oct17';
   }
   if(venue==='Casa Neos Lounge' && dateStr>='2026-10-01'){
     if(typeof ensureCnlOctRules==='function') ensureCnlOctRules();

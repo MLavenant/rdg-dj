@@ -1012,9 +1012,6 @@ function renderVIP(venueIdx){
   var bcTierSlide = flashWeekTierGraphSlide(venues, range);
   if(bcTierSlide) h += '<div class="flash-slide" id="flashBcTierGraphHost">'+bcTierSlide+'</div>';
 
-  var fvRecapSlide = flashFvRecapSlide(venues, range);
-  if(fvRecapSlide) h += '<div class="flash-slide" id="flashFvRecapHost">'+fvRecapSlide+'</div>';
-
   var mtd=(typeof wmActualMonth==='function')?wmActualMonth():null;
   var mtdPack=mtd&&typeof mrPack==='function'?mrPack(mtd):null;
   if(mtdPack && typeof mrComparePage==='function'){
