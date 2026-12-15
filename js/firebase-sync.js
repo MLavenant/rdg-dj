@@ -43,22 +43,32 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
     }catch(eDot){}
   }
   var _fbBootAt=Date.now();
-  /* Surface websocket state even before the first schedule snapshot arrives.
-     Do not paint red on the initial false blip from .info/connected. */
+  var _fbOfflineTimer=null;
+  /* Surface websocket state without flickering on brief 1-5s Wi-Fi / VPN / tab-wake reconnect blips.
+     Only lock edits and show the red Offline banner if disconnected continuously for >8 seconds. */
   window._fbOnline = true;
   try{
     window._fbDb.ref('.info/connected').on('value', function(snap){
       var on=snap.val()===true;
-      window._fbOnline = on;
       if(!on){
         if(Date.now()-_fbBootAt>2000){
-          if(!window._fbSchedError) window._fbSchedError='Offline — edits locked until reconnect';
-          _setSyncDot('#ef4444', 'Offline — check network / VPN / ad blocker');
-          try{ if(typeof window._paintSchedSyncBanner==='function') window._paintSchedSyncBanner(); }catch(eBanOff){}
-          try{ if(typeof renderCal==='function' && typeof curView!=='undefined' && curView==='calendar') renderCal(); }catch(eRoff){}
+          _setSyncDot('#f59e0b', 'Reconnecting…');
+          if(!_fbOfflineTimer){
+            _fbOfflineTimer=setTimeout(function(){
+              _fbOfflineTimer=null;
+              window._fbOnline = false;
+              if(!window._fbSchedError) window._fbSchedError='Offline — edits locked until reconnect';
+              _setSyncDot('#ef4444', 'Offline — check network / VPN / ad blocker');
+              try{ if(typeof window._paintSchedSyncBanner==='function') window._paintSchedSyncBanner(); }catch(eBanOff){}
+              try{ if(typeof renderCal==='function' && typeof curView!=='undefined' && curView==='calendar') renderCal(); }catch(eRoff){}
+            }, 8000);
+          }
         }
         return;
       }
+      if(_fbOfflineTimer){ clearTimeout(_fbOfflineTimer); _fbOfflineTimer=null; }
+      var wasOffline = (window._fbOnline === false) || !!(window._fbSchedError && String(window._fbSchedError).indexOf('Offline')===0);
+      window._fbOnline = true;
       if(window._fbSchedError && String(window._fbSchedError).indexOf('Offline')===0){
         window._fbSchedError=null;
       }
@@ -67,7 +77,14 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
       } else {
         _setSyncDot('#22c55e', 'Live sync active');
         try{ if(typeof window._paintSchedSyncBanner==='function') window._paintSchedSyncBanner(); }catch(eBanOn){}
+        if(wasOffline){
+          try{ if(typeof renderCal==='function' && typeof curView!=='undefined' && curView==='calendar') renderCal(); }catch(eRon){}
+        }
       }
+    });
+    window.addEventListener('online', function(){ try{ window._fbDb.goOnline(); }catch(e){} });
+    document.addEventListener('visibilitychange', function(){
+      if(!document.hidden && !window._fbOnline){ try{ window._fbDb.goOnline(); }catch(e){} }
     });
   }catch(eConn){}
   setTimeout(function(){
