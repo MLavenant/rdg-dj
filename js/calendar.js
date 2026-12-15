@@ -5362,7 +5362,8 @@ function _fcastDetailsTableHtml(events, venueShort){
     h += '<td style="background:#f5f7ff;font-weight:800;color:'+yDelta.c+'">'+yDelta.s+'</td>';
     h += '<td>'+(tablesLeft!=null?tablesLeft:'')+'</td>';
     h += '<td>'+(upside?('$'+upside.toLocaleString()):'')+'</td>';
-    h += '<td></td>';
+    var tix = (typeof _fvTicketSales==='function') ? (_fvTicketSales(e.venue, e.date) || 0) : 0;
+    h += '<td style="font-weight:700">'+(tix>0?('$'+Math.round(tix).toLocaleString()):'')+'</td>';
     h += '<td style="'+(pctBg?'background:'+pctBg+';':'')+'font-weight:800">'+(pct!=null?(pct.toFixed(2)+'%'):'')+'</td>';
     h += '</tr>';
   });
