@@ -51,12 +51,14 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
     window._fbDb.ref('.info/connected').on('value', function(snap){
       var on=snap.val()===true;
       if(!on){
+        /* Write lock is immediate (edits must never go out while disconnected). Only the red banner waits 8s. */
+        window._fbOnline = false;
         if(Date.now()-_fbBootAt>2000){
           _setSyncDot('#f59e0b', 'Reconnecting…');
           if(!_fbOfflineTimer){
             _fbOfflineTimer=setTimeout(function(){
               _fbOfflineTimer=null;
-              window._fbOnline = false;
+              if(window._fbOnline !== false) return;
               if(!window._fbSchedError) window._fbSchedError='Offline — edits locked until reconnect';
               _setSyncDot('#ef4444', 'Offline — check network / VPN / ad blocker');
               try{ if(typeof window._paintSchedSyncBanner==='function') window._paintSchedSyncBanner(); }catch(eBanOff){}
