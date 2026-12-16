@@ -766,6 +766,34 @@ function ensureDefaultRoiFloorPlans(){
       added=true;
     });
   }
+  /* CASA NEOS BC DECEMBER runs Dec 12–29. Parcel is Dec 30 and Dec 31 only.
+     Jan 1 onward returns to the regular Casa Neos Beach Club plan. */
+  Object.keys(ROI_FLOOR_PLANS).forEach(function(uid){
+    var p=ROI_FLOOR_PLANS[uid];
+    if(!p||p.oneDay||p.venue!=='Casa Neos Beach Club'||p.preset!=='casa-neos-beach-club-dec2026') return;
+    if(p.start && p.start<='2026-12-19' && (!p.end || p.end>'2026-12-29')){
+      p.end='2026-12-29';
+      p.updatedAt=new Date().toISOString();
+      added=true;
+    }
+  });
+  if(!ROI_FLOOR_PLANS.fp_cnbc_jan_20270101){
+    ROI_FLOOR_PLANS.fp_cnbc_jan_20270101={
+      _uid:'fp_cnbc_jan_20270101',
+      label:'Casa Neos Beach Club',
+      venue:'Casa Neos Beach Club',
+      start:'2027-01-01',
+      end:'',
+      preset:'casa-neos-beach-club-oct17',
+      sourceUrl:'https://beachclub.casa-neos.com/',
+      status:'ready',
+      plan:_fv3dPlanPayloadFromPreset('casa-neos-beach-club-oct17'),
+      createdAt:'2026-12-16T00:00:00.000Z',
+      updatedAt:'2026-12-16T00:00:00.000Z',
+      seeded:true
+    };
+    added=true;
+  }
   /* NYE 2026-12-31 (Carlita) at Casa Neos Beach Club also uses the Casa Neos Parcel (45 tables). */
   if(!ROI_FLOOR_PLANS.fp_cnbc_nye_20261231){
     ROI_FLOOR_PLANS.fp_cnbc_nye_20261231={
@@ -1019,10 +1047,11 @@ function roiStandingRulesPreset(venue, dateStr){
     var mila=VENUE_ROI_RULES['MILA Lounge'];
     return (mila&&mila.floorPlan&&mila.floorPlan!=='auto')?mila.floorPlan:'mila-lounge';
   }
-  if(venue==='Casa Neos Beach Club' && dateStr>='2026-12-12'){
-    if(typeof ensureCnbcCurrentRules==='function') ensureCnbcCurrentRules();
-    var curDec=VENUE_ROI_RULES[CNBC_CURRENT_KEY];
-    return (curDec&&curDec.floorPlan&&curDec.floorPlan!=='auto')?curDec.floorPlan:'casa-neos-beach-club-dec2026';
+  if(venue==='Casa Neos Beach Club' && dateStr>='2026-12-30' && dateStr<='2026-12-31'){
+    return 'casa-neos-beach-club-basel';
+  }
+  if(venue==='Casa Neos Beach Club' && dateStr>='2026-12-12' && dateStr<='2026-12-29'){
+    return 'casa-neos-beach-club-dec2026';
   }
   if(venue==='Casa Neos Beach Club' && dateStr>='2026-10-17'){
     return 'casa-neos-beach-club-oct17';
