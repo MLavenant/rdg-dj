@@ -6575,7 +6575,9 @@ function renderReferralTracker(mode, targetEl, forceAll, cmp){
         + '<div class="bsl-venue-days">';
       (v.nights||[]).forEach(function(n, i){
         var c = baselDayColor(n.date, i);
-        h += '<div class="bsl-venue-day" style="background:'+c.soft+'"><span style="color:'+c.ink+'">'+dayLabel(n.date,{weekday:'short'})+'</span><b>'+money(n.totalRevenue)+'</b><em>'+(n.bookings||0)+' tb</em>'
+        var dj = artistLabel(n.dj, n.date, venueFullName(v));
+        var djBit = (dj && dj !== 'TBD') ? ' \u00b7 ' + esc(dj) : '';
+        h += '<div class="bsl-venue-day" style="background:'+c.soft+'"><span style="color:'+c.ink+'">'+dayLabel(n.date,{weekday:'short'})+djBit+'</span><b>'+money(n.totalRevenue)+'</b><em>'+(n.bookings||0)+' tb</em>'
           + (n._actual ? _baselActualTag()
              : (showY ? (function(){ var s=_baselNightCmp(venueFullName(v), n.date, +n.totalRevenue||0); return _baselDeltaTag(s.prev!=null ? (+n.totalRevenue||0)-s.prev : null, 'yesterday'); })() : ''))
           + '</div>';
