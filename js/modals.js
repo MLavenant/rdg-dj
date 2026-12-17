@@ -2874,38 +2874,25 @@ function renderVenueRulesPanel(){
     if(typeof _roiFloorPlanRecapHtml==='function') h+=_roiFloorPlanRecapHtml(_vrEditVenue, rules, fpOpts, countDate);
   }
   if(typeof _roiBelowTargetFlagHtml==='function') h+=_roiBelowTargetFlagHtml(_vrEditVenue, rules, counts, countDate);
-  if(fpOpts.length){
-    var curFp2=rules.floorPlan||fpOpts[0].v;
-    h+='<div class="vr-season-box">';
-    h+='<div class="vr-season-lbl">3D floor plan for these TABLE ROI RULES</div>';
-    h+='<select id="vrFloorPlanSel" class="vr-floor-plan-sel">';
-    fpOpts.forEach(function(o){
-      h+='<option value="'+o.v+'"'+(o.v===curFp2?' selected':'')+'>'+o.l+'</option>';
-    });
-    h+='</select>';
-    h+='<div class="vr-season-hint">Inventory counts and VIP tier columns follow this floor plan. Switching plans keeps previously saved minimums for each floor plan.</div>';
-    h+='</div>';
-  }
 
-  h+='<div class="vr-season-box">';
-  h+='<div class="vr-season-lbl">High season months</div>';
+  h+='<div class="vr-compact-row">';
+  h+='<div class="vr-season-box vr-compact-box">';
+  h+='<div class="vr-season-lbl">High season</div>';
   h+='<div class="vr-month-grid">';
   for(var m=1;m<=12;m++){
     var isHigh=(rules.highSeasonMonths||[]).indexOf(m)>-1;
     h+='<button class="vr-month-btn'+(isHigh?' on':'')+'" data-month="'+m+'">'+MONTH_NAMES_SHORT[m-1]+'</button>';
   }
-  h+='</div>';
-  h+='<div class="vr-season-hint">Click months to toggle High / Low season. Everything else defaults to Low.</div>';
-  h+='</div>';
+  h+='</div></div>';
 
-  h+='<div class="vr-days-box">';
-  h+='<div class="vr-season-lbl">Operating days (DJ nights)</div>';
+  h+='<div class="vr-days-box vr-compact-box">';
+  h+='<div class="vr-season-lbl">Operating days</div>';
   h+='<div class="vr-month-grid">';
   DOW_NAMES.forEach(function(d){
     var active=rules.days.indexOf(d)>-1;
     h+='<button class="vr-month-btn'+(active?' on':'')+'" data-day="'+d+'">'+d.slice(0,3)+'</button>';
   });
-  h+='</div></div>';
+  h+='</div></div></div>';
 
   h+='<div class="vr-tiers vr-tiers--page" id="vrTiersAnchor">';
   h+='<div hidden data-roi-counts=\''+JSON.stringify(counts).replace(/'/g,'&#39;')+'\' data-roi-cats=\''+JSON.stringify(rules.tableCats||[]).replace(/'/g,'&#39;')+'\'></div>';

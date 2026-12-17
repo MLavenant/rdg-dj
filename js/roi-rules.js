@@ -232,9 +232,9 @@ function _roiBelowTargetFlagHtml(venueKey, rules, counts, countDate){
   var misses=res.misses;
   var h='<div id="vrBelowFlag" class="vr-below-flag '+(misses.length?'vr-below-flag--warn':'vr-below-flag--ok')+'">';
   if(!misses.length){
-    h+='<div class="vr-below-hd"><b>&#10003; BS Set meets BS Target</b><span>All fee tiers and operating days on this floor plan have table minimums at or above BS Target.</span></div>';
+    h+='<div class="vr-below-hd"><b>&#10003; ALL MET</b></div>';
   }else{
-    h+='<div class="vr-below-hd"><b>&#9888; '+misses.length+' '+(misses.length===1?'row':'rows')+' below BS Target</b><span>BS Set (table minimums &times; tables) is under BS Target &mdash; click any item to jump to it below.</span></div>';
+    h+='<div class="vr-below-hd"><b>&#9888; '+misses.length+' BELOW TARGET</b></div>';
     h+='<div class="vr-below-chips">';
     misses.forEach(function(m){
       var feeLbl=m.fee>=1000?('$'+Math.round(m.fee/1000)+'K'):('$'+m.fee);
@@ -252,17 +252,23 @@ function _roiFloorPlanRecapHtml(venueKey, rules, fpOpts, countDate){
   if(!fpOpts||!fpOpts.length) return '';
   var curFp=(rules&&rules.floorPlan)||fpOpts[0].v;
   var h='<div class="vr-fp-recap">';
-  h+='<div class="vr-fp-recap-hd">Floor plans for this location <span>Click any floor plan to load it and jump to its table rules below</span></div>';
   h+='<div class="vr-fp-recap-grid">';
   fpOpts.forEach(function(o){
     var info=_roiCountBelowTargetForPlan(venueKey, rules, o.v, countDate);
     var active=(o.v===curFp);
     var nMiss=info.misses.length;
+    var tierBits=(info.cats||[]).map(function(c){
+      var cnt=info.counts&&info.counts[roiNormTierName(c)]!=null?info.counts[roiNormTierName(c)]:(info.counts&&info.counts[c]!=null?info.counts[c]:0);
+      return '<span class="vr-fp-tier">'+_escRoi(c)+' <b>'+cnt+'</b></span>';
+    }).join('');
     h+='<button type="button" class="vr-fp-card'+(active?' on':'')+(nMiss?' warn':'')+'" data-fp-pick="'+o.v+'">'
-      +'<div class="vr-fp-card-top"><b>'+_escRoi(o.l)+'</b>'+(active?'<span class="vr-fp-active">Active</span>':'')+'</div>'
-      +'<div class="vr-fp-card-meta"><span>'+info.totalTables+' tables</span>'
-      +(nMiss?('<em class="vr-fp-miss">&#9888; '+nMiss+' below target</em>'):('<em class="vr-fp-ok">&#10003; All met</em>'))
-      +'</div></button>';
+      +'<div class="vr-fp-card-top"><b>'+_escRoi(o.l)+'</b>'
+      +'<span class="vr-fp-badges">'
+      +(active?'<span class="vr-fp-active">ACTIVE</span>':'')
+      +(nMiss?('<span class="vr-fp-pill vr-fp-pill--bad">&#9888; '+nMiss+' BELOW</span>'):('<span class="vr-fp-pill vr-fp-pill--ok">&#10003; ALL MET</span>'))
+      +'</span></div>'
+      +'<div class="vr-fp-card-tiers"><span class="vr-fp-tot">'+info.totalTables+' tbl</span>'+tierBits+'</div>'
+      +'</button>';
   });
   h+='</div></div>';
   return h;
@@ -795,9 +801,6 @@ function _roiSpCardMetrics(ev){
 }
 function renderRoiSpecialSection(){
   var h='';
-  h+=_roiActionHead('1', 'Special day ROI', 'Choose a location and a date, then edit the ROI, BS Target, and table tiers for that performance.');
-  h+=renderRoiDateAssignBar();
-
   var allList=_roiSpeListFiltered();
   var today=(typeof TODAY!=='undefined'&&TODAY)?TODAY:new Date().toISOString().slice(0,10);
   var upcoming=allList.filter(function(ev){ return (ev.end||ev.start||'')>=today; });
@@ -807,15 +810,16 @@ function renderRoiSpecialSection(){
   var showPast=_roiSpWhenTab==='past';
   var list=showPast?past:upcoming;
 
+  /* 1) Upcoming saved special performances FIRST */
   h+='<div class="roi-special-list">';
   h+='<div class="roi-sp-list-hd">'
-    +'<div class="roi-section-title" style="margin:0">Saved special ROI rules</div>'
+    +'<div class="roi-section-title" style="margin:0">Upcoming Special Performances</div>'
     +'<div class="roi-sp-tabs">'
-    +'<button type="button" class="roi-sp-tab'+(!showPast?' on':'')+'" onclick="_roiSpWhenTab=\'upcoming\';renderRoiRulesPage()">Current &amp; Upcoming ('+upcoming.length+')</button>'
+    +'<button type="button" class="roi-sp-tab'+(!showPast?' on':'')+'" onclick="_roiSpWhenTab=\'upcoming\';renderRoiRulesPage()">Upcoming ('+upcoming.length+')</button>'
     +'<button type="button" class="roi-sp-tab'+(showPast?' on':'')+'" onclick="_roiSpWhenTab=\'past\';renderRoiRulesPage()">Past ('+past.length+')</button>'
     +'</div></div>';
   if(!list.length){
-    h+='<div class="roi-empty">'+(showPast?'No past special ROI rules match.':'No current or upcoming special ROI rules match'+( _roiDatePick.q||_roiDatePick.date ? ' your search' : ' yet')+'.')+'</div>';
+    h+='<div class="roi-empty">'+(showPast?'No past special performances.':'No upcoming special performances'+( _roiDatePick.q||_roiDatePick.date ? ' matching filter' : ' yet')+'.')+'</div>';
   }else{
     h+='<div class="roi-sp-stack">';
     list.forEach(function(ev){
@@ -838,11 +842,9 @@ function renderRoiSpecialSection(){
   }
   h+='</div>';
 
-  h+=_roiActionHead('2', 'Floor plan for one day', 'Choose a location and a date, then use an existing floor plan for that day only.');
-  h+=renderRoiDayFloorPlan();
-
-  h+=_roiActionHead('3', 'Needs a special rule', 'Off-schedule shows. Open one to set the BS Target and table tiers.');
-  h+=renderRoiSpecialUpcoming();
+  /* 2) One unified action: pick location + date to set Floor Plan & Special Day ROI together */
+  h+=_roiActionHead('+', 'Set Floor Plan & Special Day ROI', 'Pick a location and date to edit both the floor plan and special ROI / table minimums in one place.');
+  h+=renderRoiDateAssignBar();
 
   if(_roiEditSpecialUid!==null) h+=renderRoiSpecialForm(_roiEditSpecialUid);
   return h;
@@ -1316,13 +1318,23 @@ function renderRoiSpecialForm(uid){
     days:ev.days?ev.days.slice():[], extraDays:ev.extraDays?ev.extraDays.slice():[], djFee:ev.djFee||0
   };
 
+  var spFpOpts=(typeof roiFloorPlanOptionsForVenue==='function')?roiFloorPlanOptionsForVenue(ev.venue||''):[];
+  var spCurFp=ev.floorPlan||'auto';
   var h='<div class="roi-sp-modal" id="roiSpecialForm">';
   h+='<div class="roi-sp-modal-back" onclick="cancelRoiSpecialForm()"></div>';
   h+='<div class="roi-sp-modal-card" role="dialog" aria-modal="true">';
   h+='<div class="roi-sp-who">';
   h+='<div><span>DJ</span><b>'+_escRoi(ev.dj)+'</b></div>';
-  h+='<div><span>Name</span><b>'+_escRoi(ev.label||ev.dj)+'</b></div>';
+  h+='<div><span>Date</span><b>'+_escRoi(_roiSpDayLabel(ev.start)+(ev.end&&ev.end!==ev.start?' → '+_roiSpDayLabel(ev.end):''))+'</b></div>';
   h+='<div><span>Venue</span><b>'+_escRoi(ev.venue||'')+'</b></div>';
+  if(spFpOpts.length){
+    h+='<div class="roi-sp-fp-pick"><span>Floor Plan</span><select id="roiSpFloorSel" class="vr-floor-plan-sel" onchange="roiSpPickFloorPlan(this.value)">';
+    h+='<option value="auto"'+(spCurFp==='auto'?' selected':'')+'>Default for date</option>';
+    spFpOpts.forEach(function(o){
+      h+='<option value="'+_escRoi(o.v)+'"'+(spCurFp===o.v?' selected':'')+'>'+_escRoi(o.l)+'</option>';
+    });
+    h+='</select></div>';
+  }
   h+='</div>';
 
   h+='<div id="roiSpCustomWrap" class="roi-tier-editor-wrap">';
@@ -1338,6 +1350,18 @@ function renderRoiSpecialForm(uid){
 
   setTimeout(function(){ renderRoiSpCustomEditor(ev); },0);
   return h;
+}
+
+function roiSpPickFloorPlan(planKey){
+  if(!window._roiSpEditing) return;
+  window._roiSpEditing.floorPlan=planKey||'auto';
+  var body=document.getElementById('roiSpCustomBody');
+  var rules=(body&&body._roiSpRules)?body._roiSpRules:null;
+  if(rules && planKey && planKey!=='auto' && typeof roiApplyFloorPlanToRules==='function'){
+    roiApplyFloorPlanToRules(rules, planKey);
+  }
+  var ev=Object.assign({}, window._roiSpEditing, {rules:rules});
+  if(typeof renderRoiSpCustomEditor==='function') renderRoiSpCustomEditor(ev);
 }
 
 function toggleRoiSpCustom(){
