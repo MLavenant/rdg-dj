@@ -799,6 +799,7 @@ function _roiSpCardMetrics(ev){
     :(ev.floorPlan==='regular'?'Regular':(_roiFloorName(fpDrop)||'Auto'))))))));
   return {fp:fp, roi:roi, bs:bs, dj:shows.length?(shows[0].dj||''):(ev.dj||'')};
 }
+var _roiSpVenueFilter='all';
 function renderRoiSpecialSection(){
   var h='';
   var allList=_roiSpeListFiltered();
@@ -808,9 +809,13 @@ function renderRoiSpecialSection(){
   upcoming.sort(function(a,b){ return String(a.start||'').localeCompare(String(b.start||'')); });
   past.sort(function(a,b){ return String(b.start||'').localeCompare(String(a.start||'')); });
   var showPast=_roiSpWhenTab==='past';
-  var list=showPast?past:upcoming;
+  var baseList=showPast?past:upcoming;
+  var venues=['Casa Neos Beach Club','MILA Lounge','Casa Neos Lounge'];
+  var list=(_roiSpVenueFilter&&_roiSpVenueFilter!=='all')
+    ? baseList.filter(function(ev){ return ev.venue===_roiSpVenueFilter; })
+    : baseList;
 
-  /* 1) Upcoming saved special performances FIRST */
+  /* 1) Upcoming saved special performances FIRST — compact table with venue filter pills */
   h+='<div class="roi-special-list">';
   h+='<div class="roi-sp-list-hd">'
     +'<div class="roi-section-title" style="margin:0">Upcoming Special Performances</div>'
@@ -818,27 +823,41 @@ function renderRoiSpecialSection(){
     +'<button type="button" class="roi-sp-tab'+(!showPast?' on':'')+'" onclick="_roiSpWhenTab=\'upcoming\';renderRoiRulesPage()">Upcoming ('+upcoming.length+')</button>'
     +'<button type="button" class="roi-sp-tab'+(showPast?' on':'')+'" onclick="_roiSpWhenTab=\'past\';renderRoiRulesPage()">Past ('+past.length+')</button>'
     +'</div></div>';
+
+  h+='<div class="roi-sp-vbar">';
+  h+='<button type="button" class="roi-sp-vpill'+(_roiSpVenueFilter==='all'?' on':'')+'" onclick="_roiSpVenueFilter=\'all\';renderRoiRulesPage()">All ('+baseList.length+')</button>';
+  venues.forEach(function(v){
+    var cnt=baseList.filter(function(ev){ return ev.venue===v; }).length;
+    var shortV=v==='Casa Neos Beach Club'?'Beach Club':(v==='Casa Neos Lounge'?'CN Lounge':'MILA');
+    h+='<button type="button" class="roi-sp-vpill'+(_roiSpVenueFilter===v?' on':'')+'" onclick="_roiSpVenueFilter=\''+v+'\';renderRoiRulesPage()">'+shortV+' ('+cnt+')</button>';
+  });
+  h+='<input id="roiDateSearch" class="roi-sp-vsearch" type="search" placeholder="Search…" value="'+_escRoi(_roiDatePick.q||'')+'" oninput="_roiDatePick.q=this.value;roiFilterSpecialList()">';
+  h+='</div>';
+
   if(!list.length){
-    h+='<div class="roi-empty">'+(showPast?'No past special performances.':'No upcoming special performances'+( _roiDatePick.q||_roiDatePick.date ? ' matching filter' : ' yet')+'.')+'</div>';
+    h+='<div class="roi-empty">'+(showPast?'No past special performances.':'No upcoming special performances'+( _roiDatePick.q ? ' matching search' : ' yet')+'.')+'</div>';
   }else{
-    h+='<div class="roi-sp-stack">';
+    h+='<div class="roi-sp-tbl-wrap"><table class="roi-sp-tbl-list"><thead><tr>'
+      +'<th>Date</th><th>Location</th><th>Performance</th><th>Floor Plan</th><th class="r">ROI</th><th class="r">BS Target</th><th class="r">Actions</th>'
+      +'</tr></thead><tbody>';
     list.forEach(function(ev){
       var m=_roiSpCardMetrics(ev);
       var when=_roiSpDayLabel(ev.start)+(ev.end&&ev.end!==ev.start?' → '+_roiSpDayLabel(ev.end):'');
       var roiTxt=m.roi!=null?(Number(m.roi).toFixed(1)+'x'):'—';
       var bsTxt=m.bs!=null?(typeof $k==='function'?$k(m.bs):('$'+Math.round(m.bs).toLocaleString())):'—';
-      h+='<div class="roi-sp-card">';
-      h+='<div class="roi-sp-card-main">';
-      h+='<b>'+_escRoi(when)+' · '+_escRoi(ev.label||m.dj||'Untitled')+'</b>';
-      h+='<span>'+_escRoi(ev.venue||'')+' · Floor Plan: <b>'+_escRoi(m.fp)+'</b></span>';
-      h+='<span>ROI: <b>'+_escRoi(roiTxt)+'</b> · BS Target: <b>'+_escRoi(bsTxt)+'</b></span>';
-      h+='</div>';
-      h+='<div class="roi-sp-card-actions">';
-      h+='<button type="button" class="roi-mini-btn" onclick="openRoiSpecialForm(\''+ev._uid+'\')">Edit</button>';
-      h+='<button type="button" class="roi-mini-btn roi-mini-del" onclick="deleteRoiSpecial(\''+ev._uid+'\')">Delete</button>';
-      h+='</div></div>';
+      var shortV=ev.venue==='Casa Neos Beach Club'?'Beach Club':(ev.venue==='Casa Neos Lounge'?'CN Lounge':(ev.venue||''));
+      h+='<tr>'
+        +'<td class="roi-sp-td-dt">'+_escRoi(when)+'</td>'
+        +'<td><span class="roi-sp-vtag">'+_escRoi(shortV)+'</span></td>'
+        +'<td class="roi-sp-td-dj"><b>'+_escRoi(ev.label||m.dj||'Untitled')+'</b></td>'
+        +'<td>'+_escRoi(m.fp)+'</td>'
+        +'<td class="r"><b>'+_escRoi(roiTxt)+'</b></td>'
+        +'<td class="r"><b>'+_escRoi(bsTxt)+'</b></td>'
+        +'<td class="r roi-sp-td-act"><button type="button" class="roi-mini-btn" onclick="openRoiSpecialForm(\''+ev._uid+'\')">Edit</button>'
+        +'<button type="button" class="roi-mini-btn roi-mini-del" onclick="deleteRoiSpecial(\''+ev._uid+'\')">Delete</button></td>'
+        +'</tr>';
     });
-    h+='</div>';
+    h+='</tbody></table></div>';
   }
   h+='</div>';
 
@@ -853,13 +872,8 @@ function renderRoiSpecialSection(){
 function _roiSpeListFiltered(){
   var list=_roiSpeList();
   var q=String(_roiDatePick.q||'').trim().toLowerCase();
-  var d=String(_roiDatePick.date||'').trim();
-  var v=String(_roiDatePick.venue||'').trim();
+  /* Never filter the Upcoming list by the date picker below — keep all upcoming specials visible. */
   return list.filter(function(ev){
-    if(v && ev.venue!==v) return false;
-    if(d){
-      if(!(ev.start<=d && ev.end>=d) && ev.start!==d && ev.end!==d) return false;
-    }
     if(!q) return true;
     var blob=((ev.label||'')+' '+(ev.venue||'')+' '+(ev.start||'')+' '+(ev.end||'')+' '+(ev.forceSeason||'')+' '+(ev.rulesVenue||'')).toLowerCase();
     return blob.indexOf(q)>=0;
@@ -880,7 +894,6 @@ function renderRoiDateAssignBar(){
   h+='<div class="fld"><label>Date</label><input id="roiDatePick" type="date" value="'+(_roiDatePick.date||'')+'" onchange="_roiDatePick.date=this.value;roiRefreshDateInspect()"></div>';
   h+='<button type="button" class="btn-save roi-date-go" onclick="roiOpenSpecialForPickedDate()">Set special ROI rules</button>';
   h+='</div>';
-  h+='<div class="fld roi-date-search"><label>Search saved specials</label><input id="roiDateSearch" type="search" placeholder="Name, date, venue…" value="'+_escRoi(_roiDatePick.q||'')+'" oninput="_roiDatePick.q=this.value;roiFilterSpecialList()"></div>';
   h+='<div id="roiDateInspect" class="roi-date-inspect">'+_roiDateInspectHtml()+'</div>';
   h+='</div>';
   return h;
@@ -1095,7 +1108,6 @@ function roiRefreshDateInspect(){
   if(dateEl) _roiDatePick.date=dateEl.value;
   var box=document.getElementById('roiDateInspect');
   if(box) box.innerHTML=_roiDateInspectHtml();
-  roiFilterSpecialList();
 }
 
 function roiFilterSpecialList(){
@@ -1424,19 +1436,20 @@ function renderRoiSpCustomEditor(ev){
   var seasons=['High','Low'];
   if(dateStr&&typeof seasonFor==='function') seasons=[seasonFor(rules, dateStr)];
   var venue=(ev&&ev.venue)||meta.venue||'Casa Neos Beach Club';
-  var assigned=(typeof roiAssignedFloorPlan==='function')?roiAssignedFloorPlan(venue, dateStr):null;
-  var floorPlan=(assigned&&assigned.key&&assigned.key!=='auto')?assigned.key:((ev&&ev.floorPlan)||meta.floorPlan||'auto');
+  var chosenFp=(ev&&ev.floorPlan&&ev.floorPlan!=='auto')?ev.floorPlan:((meta.floorPlan&&meta.floorPlan!=='auto')?meta.floorPlan:'');
+  var assigned=(!chosenFp && typeof roiAssignedFloorPlan==='function')?roiAssignedFloorPlan(venue, dateStr):null;
+  var floorPlan=chosenFp||((assigned&&assigned.key&&assigned.key!=='auto')?assigned.key:'auto');
   var tmplKey=(ev&&ev.rulesVenue)||'';
   var countsKey=(tmplKey&&tmplKey!=='__custom__')?tmplKey:venue;
-  if((!assigned||!assigned.key||assigned.key==='auto') && floorPlan==='auto' && rules.floorPlan) floorPlan=rules.floorPlan;
-  var planKey=(assigned&&assigned.tableKey)||floorPlan;
+  if(!chosenFp && (!assigned||!assigned.key||assigned.key==='auto') && floorPlan==='auto' && rules.floorPlan) floorPlan=rules.floorPlan;
+  var planKey=chosenFp||((assigned&&assigned.tableKey)||floorPlan);
   if(planKey&&planKey!=='auto'&&typeof roiApplyFloorPlanToRules==='function'){
     var priorCats={};
     (rules.tableCats||[]).forEach(function(c){ priorCats[roiNormTierName(c)]=true; });
     var alreadyOnPlan=rules.floorPlan===planKey||(assigned&&(rules.floorPlan===assigned.key||rules.floorPlan===assigned.tableKey));
     rules=JSON.parse(JSON.stringify(rules));
     roiApplyFloorPlanToRules(rules, planKey);
-    var minsKey=(assigned&&assigned.key==='casa-neos-beach-club-basel')?assigned.key:(assigned&&assigned.tableKey?assigned.tableKey:planKey);
+    var minsKey=chosenFp||((assigned&&assigned.key==='casa-neos-beach-club-basel')?assigned.key:(assigned&&assigned.tableKey?assigned.tableKey:planKey));
     var seeded=(typeof roiFloorPlanTierMins==='function')?roiFloorPlanTierMins(minsKey, dateStr):{};
     (rules.tiers||[]).forEach(function(tier){
       ['High','Low'].forEach(function(season){
@@ -1447,22 +1460,25 @@ function renderRoiSpCustomEditor(ev){
           (rules.tableCats||[]).forEach(function(c){
             var k=roiNormTierName(c);
             if(alreadyOnPlan&&priorCats[k]) return;
-            if(seeded[k]!=null) dayData.tables[c]=seeded[k];
+            if(seeded[k]!=null && !(dayData.tables[c]>0)) dayData.tables[c]=seeded[k];
           });
         });
       });
     });
-    if(window._roiSpEditing) window._roiSpEditing.floorPlan='auto';
+    if(window._roiSpEditing && chosenFp) window._roiSpEditing.floorPlan=chosenFp;
   }
-  var countPlan=(assigned&&assigned.tableKey)||floorPlan;
+  var countPlan=chosenFp||((assigned&&assigned.tableKey)||floorPlan);
   var countsMeta=typeof roiTableCountsForRulesVenue==='function'
     ? roiTableCountsForRulesVenue(countsKey, {dateStr:dateStr, floorPlan:countPlan})
     : {counts:{}, badge:'', total:0};
-  if(assigned&&assigned.label) countsMeta.badge=assigned.label;
-  if(assigned&&assigned.label){
+  var planLbl=chosenFp
+    ? ((typeof roiFloorPlanPublicName==='function'&&roiFloorPlanPublicName(chosenFp))||(typeof FV_3D_PLAN_PRESETS!=='undefined'&&FV_3D_PLAN_PRESETS[chosenFp]&&FV_3D_PLAN_PRESETS[chosenFp].label)||chosenFp)
+    : (assigned&&assigned.label);
+  if(planLbl) countsMeta.badge=planLbl;
+  if(planLbl){
     var planHint=document.getElementById('roiSpTierHint');
-    if(planHint && planHint.textContent.indexOf(assigned.label)<0){
-      planHint.textContent=planHint.textContent+' Floor plan: '+assigned.label+'.';
+    if(planHint && planHint.textContent.indexOf(planLbl)<0){
+      planHint.textContent=planHint.textContent+' Floor plan: '+planLbl+'.';
     }
   }
   var counts=countsMeta.counts||{};
