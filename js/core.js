@@ -2030,17 +2030,20 @@ function ensureCnbcCurrentRules(){
   if(current.floorPlan!=='casa-neos-beach-club-dec2026' && current.floorPlan!=='casa-neos-beach-club-oct17' && current.floorPlan!=='casa-neos-beach-club-basel'){
     current.floorPlan='casa-neos-beach-club-dec2026';
   }
-  var wantCats=(current.floorPlan==='casa-neos-beach-club-dec2026')
-    ? ['Diamond','Gold','Essential','Reserve','Slip']
-    : ['Diamond','Prestige','Platinum','Gold'];
+  var wantCats=(typeof roiTableCatsFromFloorPlan==='function' && roiTableCatsFromFloorPlan(current.floorPlan))
+    || ((current.floorPlan==='casa-neos-beach-club-dec2026')
+      ? ['Diamond','Gold','Essential','Reserve','Slip']
+      : ['Diamond','Prestige','Platinum','Gold']);
   if(!current.tableCats || current.tableCats.join('|')!==wantCats.join('|')){
     current.tableCats=wantCats.slice();
+    repaired=true;
     (current.tiers||[]).forEach(function(tier){
       ['High','Low'].forEach(function(season){
         Object.keys(tier[season]||{}).forEach(function(day){
           var old=(tier[season][day]&&tier[season][day].tables)||{};
           var next={};
-          wantCats.forEach(function(c){ next[c]=+old[c]||0; });
+          Object.keys(old).forEach(function(k){ next[k]=+old[k]||0; });
+          wantCats.forEach(function(c){ if(next[c]==null) next[c]=0; });
           tier[season][day].tables=next;
         });
       });
@@ -2279,7 +2282,11 @@ function roiApplyFloorPlanToRules(rules, planKey){
         if(!dayData) return;
         var oldT=dayData.tables||{};
         var next={};
-        newCats.forEach(function(nc){ next[nc]=lookupOld(nc, oldT); });
+        /* Preserve previously saved minimums for every floor plan so switching plans never wipes numbers. */
+        Object.keys(oldT).forEach(function(k){ next[k]=+oldT[k]||0; });
+        newCats.forEach(function(nc){
+          if(!(next[nc]>0)) next[nc]=lookupOld(nc, oldT);
+        });
         dayData.tables=next;
       });
     });

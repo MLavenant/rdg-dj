@@ -2859,18 +2859,31 @@ function renderVenueRulesPanel(){
   }
 
   var fpOpts=typeof roiFloorPlanOptionsForVenue==='function'?roiFloorPlanOptionsForVenue(_vrEditVenue):[];
+  var countDate=(typeof miamiToday==='function'?miamiToday():'');
+  if(typeof CNL_REMODEL_KEY!=='undefined' && _vrEditVenue===CNL_REMODEL_KEY) countDate=rules.fromDate||'2026-09-25';
+  if(typeof CNL_OCT_KEY!=='undefined' && _vrEditVenue===CNL_OCT_KEY) countDate=rules.fromDate||'2026-10-01';
+  if(_vrEditVenue===CNBC_SUMMER_ROOF_KEY) countDate='2026-08-15';
+  var countsMeta=typeof roiTableCountsForRulesVenue==='function'
+    ? roiTableCountsForRulesVenue(_vrEditVenue, {dateStr:countDate, floorPlan:rules.floorPlan||'auto'})
+    : {counts:{}, badge:'', total:0};
+  var counts=countsMeta.counts||{};
   if(fpOpts.length){
     var curFp=rules.floorPlan||fpOpts[0].v;
     var retiredBeach={'casa-neos-beach-club':1,'casa-neos-beach-club-summer':1,'casa-neos-beach-club-new':1};
     if(curFp && !fpOpts.some(function(o){ return o.v===curFp; }) && !retiredBeach[curFp]) fpOpts=[{v:curFp, l:curFp}].concat(fpOpts);
+    if(typeof _roiFloorPlanRecapHtml==='function') h+=_roiFloorPlanRecapHtml(_vrEditVenue, rules, fpOpts, countDate);
+  }
+  if(typeof _roiBelowTargetFlagHtml==='function') h+=_roiBelowTargetFlagHtml(_vrEditVenue, rules, counts, countDate);
+  if(fpOpts.length){
+    var curFp2=rules.floorPlan||fpOpts[0].v;
     h+='<div class="vr-season-box">';
-    h+='<div class="vr-season-lbl">3D floor plan for these ROI rules</div>';
+    h+='<div class="vr-season-lbl">3D floor plan for these TABLE ROI RULES</div>';
     h+='<select id="vrFloorPlanSel" class="vr-floor-plan-sel">';
     fpOpts.forEach(function(o){
-      h+='<option value="'+o.v+'"'+(o.v===curFp?' selected':'')+'>'+o.l+'</option>';
+      h+='<option value="'+o.v+'"'+(o.v===curFp2?' selected':'')+'>'+o.l+'</option>';
     });
     h+='</select>';
-    h+='<div class="vr-season-hint">Inventory counts and VIP tier columns follow this floor plan. Switching plans remaps mins (e.g. remodel adds Prestige; classic Lounge keeps Platinium spelling).</div>';
+    h+='<div class="vr-season-hint">Inventory counts and VIP tier columns follow this floor plan. Switching plans keeps previously saved minimums for each floor plan.</div>';
     h+='</div>';
   }
 
@@ -2894,15 +2907,7 @@ function renderVenueRulesPanel(){
   });
   h+='</div></div>';
 
-  h+='<div class="vr-tiers vr-tiers--page">';
-  var countDate=(typeof miamiToday==='function'?miamiToday():'');
-  if(typeof CNL_REMODEL_KEY!=='undefined' && _vrEditVenue===CNL_REMODEL_KEY) countDate=rules.fromDate||'2026-09-25';
-  if(typeof CNL_OCT_KEY!=='undefined' && _vrEditVenue===CNL_OCT_KEY) countDate=rules.fromDate||'2026-10-01';
-  if(_vrEditVenue===CNBC_SUMMER_ROOF_KEY) countDate='2026-08-15';
-  var countsMeta=typeof roiTableCountsForRulesVenue==='function'
-    ? roiTableCountsForRulesVenue(_vrEditVenue, {dateStr:countDate, floorPlan:rules.floorPlan||'auto'})
-    : {counts:{}, badge:'', total:0};
-  var counts=countsMeta.counts||{};
+  h+='<div class="vr-tiers vr-tiers--page" id="vrTiersAnchor">';
   h+='<div hidden data-roi-counts=\''+JSON.stringify(counts).replace(/'/g,'&#39;')+'\' data-roi-cats=\''+JSON.stringify(rules.tableCats||[]).replace(/'/g,'&#39;')+'\'></div>';
   if(typeof _roiTableInventoryHtml==='function') h+=_roiTableInventoryHtml(rules, countsMeta);
   rules.tiers.forEach(function(tier, ti){
@@ -2929,7 +2934,7 @@ function renderVenueRulesPanel(){
     ['High','Low'].forEach(function(season){
       rules.days.forEach(function(day, di){
         var dayData=(tier[season]||{})[day]||{roi:0,sales:0,tables:{}};
-        h+='<tr>';
+        h+='<tr data-vr-row="'+ti+'-'+season+'-'+day+'">';
         if(di===0) h+='<td rowspan="'+rules.days.length+'" class="vr-season-cell vr-season-'+season.toLowerCase()+'">'+season+'</td>';
         h+='<td class="vr-day-cell">'+day.slice(0,3)+'</td>';
         h+='<td><input type="number" step="0.1" class="vr-cell-inp vr-roi-inp" value="'+dayData.roi+'" data-action="day-field" data-ti="'+ti+'" data-season="'+season+'" data-day="'+day+'" data-field="roi"></td>';
@@ -2971,6 +2976,16 @@ function wireVenueRulesEvents(){
   document.querySelectorAll('.vr-month-btn[data-day]').forEach(function(btn){
     btn.addEventListener('click',function(){ toggleOperatingDay(_vrEditVenue, btn.dataset.day); });
   });
+  document.querySelectorAll('.vr-fp-card[data-fp-pick]').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var pick=btn.getAttribute('data-fp-pick');
+      if(pick && VENUE_ROI_RULES[_vrEditVenue] && VENUE_ROI_RULES[_vrEditVenue].floorPlan!==pick){
+        setVenueRulesFloorPlan(_vrEditVenue, pick);
+      }
+      var anchor=document.getElementById('vrTiersAnchor');
+      if(anchor) anchor.scrollIntoView({behavior:'smooth', block:'start'});
+    });
+  });
   var fpSel=document.getElementById('vrFloorPlanSel');
   if(fpSel){
     fpSel.addEventListener('change',function(){
@@ -2993,6 +3008,7 @@ function wireVenueRulesEvents(){
     var commit=function(){
       var val=inp.dataset.field==='roi'?(parseFloat(inp.value)||0):((typeof _vrParseMoney==='function')?_vrParseMoney(inp.value):(parseFloat(inp.value)||0));
       if(inp._vrFocusNum!=null && (+val||0)===(+inp._vrFocusNum||0)) return;
+      inp._vrFocusNum=val;
       updateTierDay(_vrEditVenue, parseInt(inp.dataset.ti,10), inp.dataset.season, inp.dataset.day, inp.dataset.field, val);
     };
     inp.addEventListener('change', commit);
@@ -3008,6 +3024,7 @@ function wireVenueRulesEvents(){
     inp.addEventListener('change',function(){
       var val=(typeof _vrParseMoney==='function')?_vrParseMoney(inp.value):(parseFloat(inp.value)||0);
       if(inp._vrFocusNum!=null && (+val||0)===(+inp._vrFocusNum||0)) return;
+      inp._vrFocusNum=val;
       updateTierTable(_vrEditVenue, parseInt(inp.dataset.ti,10), inp.dataset.season, inp.dataset.day, inp.dataset.cat, val);
     });
   });

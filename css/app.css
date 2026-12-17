@@ -3474,4 +3474,35 @@ th.sc-roi-tgt{background:#fef9c3!important;color:#854d0e!important}
 .nd-wk-tbl th:first-child,.nd-wk-tbl td:first-child{text-align:left}
 .nd-wk-tbl td{text-align:right;padding:7px 8px;border-bottom:1px solid #f1f5f9;font-variant-numeric:tabular-nums}
 
+/* TABLE ROI RULES: floor plan recap, BS Set < BS Target flag, jump highlight, and Calendar FV table count */
+.vr-fp-recap{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.vr-fp-recap-hd{font-size:11px;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.vr-fp-recap-hd span{font-size:11px;font-weight:500;text-transform:none;letter-spacing:0;color:#64748b}
+.vr-fp-recap-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.vr-fp-card{text-align:left;background:#fff;border:1.5px solid #cbd5e1;border-radius:8px;padding:8px 10px;cursor:pointer;font:inherit;transition:border-color .15s,box-shadow .15s}
+.vr-fp-card:hover{border-color:#0b2e40;box-shadow:0 2px 6px rgba(15,23,42,.08)}
+.vr-fp-card.on{border-color:#0b2e40;background:#f0f9ff}
+.vr-fp-card.warn{border-left:4px solid #dc2626}
+.vr-fp-card-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:#0f172a}
+.vr-fp-active{font-size:9.5px;font-weight:800;text-transform:uppercase;background:#0b2e40;color:#fff;padding:1px 6px;border-radius:999px}
+.vr-fp-card-meta{display:flex;align-items:center;justify-content:space-between;margin-top:4px;font-size:11px;color:#475569}
+.vr-fp-card-meta em{font-style:normal;font-weight:700}
+.vr-fp-miss{color:#dc2626}
+.vr-fp-ok{color:#15803d}
+.vr-below-flag{border-radius:10px;padding:10px 12px;margin-bottom:10px;border:1px solid #e2e8f0}
+.vr-below-flag--warn{background:#fef2f2;border-color:#fecaca}
+.vr-below-flag--ok{background:#f0fdf4;border-color:#bbf7d0}
+.vr-below-hd{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:12px}
+.vr-below-flag--warn .vr-below-hd b{color:#b91c1c}
+.vr-below-flag--ok .vr-below-hd b{color:#15803d}
+.vr-below-hd span{font-size:11px;color:#475569}
+.vr-below-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.vr-below-chip{border:1px solid #fca5a5;background:#fff;color:#7f1d1d;border-radius:6px;padding:3px 8px;font:inherit;font-size:11px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.vr-below-chip:hover{background:#fee2e2;border-color:#dc2626}
+.vr-below-chip span{font-weight:800;color:#dc2626}
+tr.vr-row-flash td{background:#fef08a !important;transition:background .6s ease}
+.sc-fv-tbl{font-size:9.5px;font-weight:800;line-height:1.15;margin-top:1px;border-radius:4px;padding:0 4px;display:inline-block;font-variant-numeric:tabular-nums}
+.sc-fv-tbl-ok{color:#15803d;background:#dcfce7}
+.sc-fv-tbl-bad{color:#b91c1c;background:#fee2e2}
+
 

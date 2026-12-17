@@ -219,9 +219,21 @@ function renderCal(){
         var roiT1=(roiT>0)?Math.round(roiT*10):null;
         var fvLow=(fvRoi1!=null && roiT1!=null && fvRoi1<roiT1);
         var fvOk=(fvRoi1!=null && roiT1!=null && fvRoi1>=roiT1);
+        var appTblCount=0;
+        if(fvSetup && typeof fv3dResolvePlan==='function' && typeof fv3dKeyForVenue==='function'){
+          var _mKey=fv3dKeyForVenue(curV);
+          var _fp=_mKey?fv3dResolvePlan(_mKey, ds):null;
+          var _fpTiers=(_fp && _fp.tableKey && typeof FV_3D_TABLES!=='undefined')?(FV_3D_TABLES[_fp.tableKey]||[]):[];
+          _fpTiers.forEach(function(t){ appTblCount += Array.isArray(t.tables)?t.tables.length:(+t.count||0); });
+        }
+        var fvTblCount=fvSetup?(+fvSetup.totalTables||0):0;
+        var tblMatch=(fvSetup && appTblCount>0)?(fvTblCount===appTblCount):null;
+        var tblBadge=(fvSetup && appTblCount>0)
+          ? ('<div class="sc-fv-tbl '+(tblMatch?'sc-fv-tbl-ok':'sc-fv-tbl-bad')+'" title="FourVenues '+fvTblCount+' tables vs App floor plan '+appTblCount+' tables'+(tblMatch?' (match)':' (mismatch)')+'">'+fvTblCount+'/'+appTblCount+'</div>')
+          : '';
         h+='<td class="sc-num sc-fv-roi'+(fvLow?' sc-fv-low':(fvOk?' sc-fv-ok':''))+'"'
-          +(fvSetup?' onclick="event.stopPropagation();openFvRoiModal(\''+curV.replace(/'/g,"\\'")+'\',\''+ds+'\','+idx+')" style="cursor:pointer" title="FourVenues setup $'+Number(fvSetup.totalSetup||0).toLocaleString()+' ('+fvSetup.totalTables+' tbl) · Click to compare tiers vs ROI Target"':'')
-          +'>'+(fvRoi!=null?('<b>'+rx1(fvRoi)+'</b>'):(fvSetup?('<span style="font-size:10px;color:#64748b">'+$k(fvSetup.totalSetup)+'</span>'):'\u2014'))+'</td>';
+          +(fvSetup?' onclick="event.stopPropagation();openFvRoiModal(\''+curV.replace(/'/g,"\\'")+'\',\''+ds+'\','+idx+')" style="cursor:pointer" title="FourVenues setup $'+Number(fvSetup.totalSetup||0).toLocaleString()+' ('+fvTblCount+'/'+(appTblCount||fvTblCount)+' tbl) · Click to compare tiers vs ROI Target"':'')
+          +'>'+(fvRoi!=null?('<b>'+rx1(fvRoi)+'</b>'):(fvSetup?('<span style="font-size:10px;color:#64748b">'+$k(fvSetup.totalSetup)+'</span>'):'\u2014'))+tblBadge+'</td>';
         h+='<td class="sc-num '+rCls+'"'+(tSty?' style="'+tSty+'"':'')+'><b>'+rx(r.roi_a)+'</b>'
           +(rCls?'<div class="sc-beat-icon">'+roiToneIcon(rCls)+'</div>':'')+'</td>';
         if(ri===0){

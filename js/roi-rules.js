@@ -194,6 +194,109 @@ function roiRefreshVerifyBlocks(root){
     else if(v.hit===false){ cell.classList.add('vr-verify-miss'); if(st) st.textContent='ACTUAL'; }
     else { cell.classList.add('vr-verify-na'); if(st) st.textContent='—'; }
   });
+  if(typeof roiRefreshBelowTargetFlag==='function') roiRefreshBelowTargetFlag(root);
+}
+
+/* Count rows where BS Set < BS Target for a venue rules object against a specific floor plan. */
+function _roiCountBelowTargetForPlan(venueKey, rules, planKey, countDate){
+  var misses=[];
+  if(!rules||!rules.tiers||!rules.tiers.length) return {misses:misses, totalTables:0, counts:{}, cats:[]};
+  var countsMeta=typeof roiTableCountsForRulesVenue==='function'
+    ? roiTableCountsForRulesVenue(venueKey, {dateStr:countDate, floorPlan:planKey||rules.floorPlan||'auto'})
+    : {counts:{}, total:0};
+  var counts=countsMeta.counts||{};
+  var cats=(typeof roiTableCatsFromFloorPlan==='function' && planKey && roiTableCatsFromFloorPlan(planKey)) || rules.tableCats || [];
+  var days=rules.days||[];
+  (rules.tiers||[]).forEach(function(tier, ti){
+    ['High','Low'].forEach(function(season){
+      days.forEach(function(day){
+        var d=(tier[season]||{})[day];
+        if(!d) return;
+        var bs=+d.sales||0;
+        if(!(bs>0)) return;
+        var v=typeof roiVerifyCapacity==='function'
+          ? roiVerifyCapacity(bs, d.tables||{}, cats, counts)
+          : {sum:0,bs:bs,gap:bs,hit:null};
+        if(v.hit===false){
+          misses.push({ti:ti, fee:+tier.fee||0, season:season, day:day, bs:bs, sum:v.sum, gap:Math.max(0, bs-v.sum)});
+        }
+      });
+    });
+  });
+  return {misses:misses, totalTables:+countsMeta.total||0, counts:counts, cats:cats};
+}
+
+function _roiBelowTargetFlagHtml(venueKey, rules, counts, countDate){
+  var planKey=(rules&&rules.floorPlan)||'auto';
+  var res=_roiCountBelowTargetForPlan(venueKey, rules, planKey, countDate);
+  var misses=res.misses;
+  var h='<div id="vrBelowFlag" class="vr-below-flag '+(misses.length?'vr-below-flag--warn':'vr-below-flag--ok')+'">';
+  if(!misses.length){
+    h+='<div class="vr-below-hd"><b>&#10003; BS Set meets BS Target</b><span>All fee tiers and operating days on this floor plan have table minimums at or above BS Target.</span></div>';
+  }else{
+    h+='<div class="vr-below-hd"><b>&#9888; '+misses.length+' '+(misses.length===1?'row':'rows')+' below BS Target</b><span>BS Set (table minimums &times; tables) is under BS Target &mdash; click any item to jump to it below.</span></div>';
+    h+='<div class="vr-below-chips">';
+    misses.forEach(function(m){
+      var feeLbl=m.fee>=1000?('$'+Math.round(m.fee/1000)+'K'):('$'+m.fee);
+      var key=m.ti+'-'+m.season+'-'+m.day;
+      h+='<button type="button" class="vr-below-chip" onclick="roiJumpToTierRow(\''+key.replace(/'/g,'')+'\')" title="BS Set '+_roiFmtUsd(m.sum)+' vs BS Target '+_roiFmtUsd(m.bs)+'">'
+        +'<b>'+feeLbl+'</b> '+m.season+' '+m.day.slice(0,3)+' <span>&minus;'+_roiFmtUsd(m.gap)+'</span></button>';
+    });
+    h+='</div>';
+  }
+  h+='</div>';
+  return h;
+}
+
+function _roiFloorPlanRecapHtml(venueKey, rules, fpOpts, countDate){
+  if(!fpOpts||!fpOpts.length) return '';
+  var curFp=(rules&&rules.floorPlan)||fpOpts[0].v;
+  var h='<div class="vr-fp-recap">';
+  h+='<div class="vr-fp-recap-hd">Floor plans for this location <span>Click any floor plan to load it and jump to its table rules below</span></div>';
+  h+='<div class="vr-fp-recap-grid">';
+  fpOpts.forEach(function(o){
+    var info=_roiCountBelowTargetForPlan(venueKey, rules, o.v, countDate);
+    var active=(o.v===curFp);
+    var nMiss=info.misses.length;
+    h+='<button type="button" class="vr-fp-card'+(active?' on':'')+(nMiss?' warn':'')+'" data-fp-pick="'+o.v+'">'
+      +'<div class="vr-fp-card-top"><b>'+_escRoi(o.l)+'</b>'+(active?'<span class="vr-fp-active">Active</span>':'')+'</div>'
+      +'<div class="vr-fp-card-meta"><span>'+info.totalTables+' tables</span>'
+      +(nMiss?('<em class="vr-fp-miss">&#9888; '+nMiss+' below target</em>'):('<em class="vr-fp-ok">&#10003; All met</em>'))
+      +'</div></button>';
+  });
+  h+='</div></div>';
+  return h;
+}
+
+function roiJumpToTierRow(rowKey){
+  var root=document.getElementById('vrBody');
+  if(!root) return;
+  var tr=root.querySelector('tr[data-vr-row="'+rowKey+'"]');
+  if(!tr) return;
+  tr.scrollIntoView({behavior:'smooth', block:'center'});
+  tr.classList.remove('vr-row-flash');
+  void tr.offsetWidth;
+  tr.classList.add('vr-row-flash');
+  setTimeout(function(){ tr.classList.remove('vr-row-flash'); }, 1800);
+}
+
+function roiRefreshBelowTargetFlag(root){
+  root=root||document.getElementById('vrBody');
+  if(!root) return;
+  var host=root.querySelector('#vrBelowFlag');
+  if(!host) return;
+  var venue=window._vrEditVenue;
+  var rules=venue&&typeof VENUE_ROI_RULES!=='undefined'?VENUE_ROI_RULES[venue]:null;
+  if(!rules) return;
+  var counts={};
+  try{
+    var metaEl=root.querySelector('[data-roi-counts]');
+    if(metaEl) counts=JSON.parse(metaEl.getAttribute('data-roi-counts')||'{}');
+  }catch(e){}
+  var countDate=(typeof miamiToday==='function'?miamiToday():'');
+  var tmp=document.createElement('div');
+  tmp.innerHTML=_roiBelowTargetFlagHtml(venue, rules, counts, countDate);
+  if(tmp.firstChild) host.replaceWith(tmp.firstChild);
 }
 
 function openVenueRulesEditor(){
@@ -241,6 +344,22 @@ function _roiFlushCell(path){
       return;
     }
     cur.acked=true;
+    /* Keep baseline in sync with confirmed cell edits so a subsequent structural save never reverts them. */
+    try{
+      if(window._roiRulesBaseline){
+        var bp=path.split('/');
+        var br=window._roiRulesBaseline[bp[0]];
+        var bt=br&&br.tiers&&br.tiers[+bp[2]];
+        if(bt){
+          if(!bt[bp[3]]) bt[bp[3]]={};
+          if(!bt[bp[3]][bp[4]]) bt[bp[3]][bp[4]]={roi:0,sales:0,tables:{}};
+          if(bp[5]==='tables'){
+            if(!bt[bp[3]][bp[4]].tables) bt[bp[3]][bp[4]].tables={};
+            bt[bp[3]][bp[4]].tables[bp[6]]=sent;
+          }else bt[bp[3]][bp[4]][bp[5]]=sent;
+        }
+      }
+    }catch(eBaseSync){}
     _roiSaveCellQueue();
   });
 }
@@ -462,7 +581,7 @@ function renderRoiRulesPage(){
 
   h+='<div class="roi-subtabs">';
   h+='<button type="button" class="roi-subtab'+(_roiPageTab==='summary'?' on':'')+'" onclick="setRoiPageTab(\'summary\')"><span class="roi-subtab-ic">&#9638;</span> Summary</button>';
-  h+='<button type="button" class="roi-subtab'+(_roiPageTab==='rules'?' on':'')+'" onclick="setRoiPageTab(\'rules\')"><span class="roi-subtab-ic">&#9881;</span> Standard venue rules</button>';
+  h+='<button type="button" class="roi-subtab'+(_roiPageTab==='rules'?' on':'')+'" onclick="setRoiPageTab(\'rules\')"><span class="roi-subtab-ic">&#9881;</span> TABLE ROI RULES</button>';
   h+='<button type="button" class="roi-subtab'+(_roiPageTab==='special'?' on':'')+'" onclick="setRoiPageTab(\'special\')"><span class="roi-subtab-ic">&#9733;</span> Special performances</button>';
   h+='<button type="button" class="roi-subtab'+(_roiPageTab==='floors'?' on':'')+'" onclick="setRoiPageTab(\'floors\')"><span class="roi-subtab-ic">&#127760;</span> 3D Floor plans</button>';
   h+='</div>';
