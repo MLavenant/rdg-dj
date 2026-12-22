@@ -789,7 +789,8 @@ function _roiSpCardMetrics(ev){
     else if(bs>0 && fee>0) roi=bs/fee;
   }
   var fpDrop=(d && typeof roiFloorPlanDropFor==='function')?roiFloorPlanDropFor(v, d):null;
-  var fp=ev.floorPlan==='summer'?'Sunset 20'
+  var chosenName=(ev.floorPlan&&ev.floorPlan!=='auto'&&typeof roiFloorPlanPublicName==='function')?roiFloorPlanPublicName(ev.floorPlan):'';
+  var fp=chosenName?chosenName:ev.floorPlan==='summer'?'Sunset 20'
     :(ev.floorPlan==='casa-neos-beach-club-new'?'CNBC waterfront'
     :(ev.floorPlan==='casa-neos-beach-club-oct17'?'Casa Neos Beach Club'
     :(ev.floorPlan==='casa-neos-beach-club-basel'?'Casa Neos Parcel'
@@ -800,6 +801,7 @@ function _roiSpCardMetrics(ev){
   return {fp:fp, roi:roi, bs:bs, dj:shows.length?(shows[0].dj||''):(ev.dj||'')};
 }
 var _roiSpVenueFilter='all';
+var _roiSpSaveNote=null; /* result of the last save, shown above the list */
 function renderRoiSpecialSection(){
   var h='';
   var allList=_roiSpeListFiltered();
@@ -819,6 +821,7 @@ function renderRoiSpecialSection(){
   h+='<div class="roi-special-list">';
   h+='<div class="roi-sp-list-hd">'
     +'<div class="roi-section-title" style="margin:0">Upcoming Special Performances</div>'
+    +'<span id="roiSpSaveNote" class="roi-sp-save-note'+(_roiSpSaveNote?_roiSpSaveNote.cls:'')+'">'+(_roiSpSaveNote?_escRoi(_roiSpSaveNote.text):'')+'</span>'
     +'<div class="roi-sp-tabs">'
     +'<button type="button" class="roi-sp-tab'+(!showPast?' on':'')+'" onclick="_roiSpWhenTab=\'upcoming\';renderRoiRulesPage()">Upcoming ('+upcoming.length+')</button>'
     +'<button type="button" class="roi-sp-tab'+(showPast?' on':'')+'" onclick="_roiSpWhenTab=\'past\';renderRoiRulesPage()">Past ('+past.length+')</button>'
@@ -1247,6 +1250,10 @@ function openRoiSpecialFormFromRow(tr){
 
 function openRoiSpecialFormForShow(venue, dateStr, djName){
   _roiPageTab='special';
+  /* A night that already has a saved special opens that record, never a blank form on standard rules. */
+  var savedUid=_roiSpSameNightUid(venue, dateStr, dateStr);
+  var savedEv=savedUid?ROI_SPECIAL_EVENTS[savedUid]:null;
+  if(savedEv&&savedEv.rules&&savedEv.rules.tiers&&savedEv.rules.tiers.length){ openRoiSpecialForm(savedUid); return; }
   _roiEditSpecialUid='__new__';
   _roiSpForceCustom=true;
   var day=dayNameFor(dateStr);
@@ -1284,7 +1291,9 @@ function openRoiSpecialFormForShow(venue, dateStr, djName){
   }catch(e){ dateLbl=dateStr; }
   var fp='auto';
   if(venue==='Casa Neos Beach Club'&&typeof isCnbcSummerFloor==='function'&&isCnbcSummerFloor(dateStr)) fp='summer';
+  if(savedEv&&savedEv.floorPlan&&savedEv.floorPlan!=='auto') fp=savedEv.floorPlan;
   _roiSpPrefill={
+    forceSeason:(savedEv&&savedEv.forceSeason)||null,
     dj:String(djName||'Special').trim()||'Special',
     label:(String(djName||'Special').trim()||'Special')+' · '+dateLbl,
     venue:venue, start:dateStr, end:dateStr,
@@ -1371,6 +1380,19 @@ function roiSpPickFloorPlan(planKey){
   var rules=(body&&body._roiSpRules)?body._roiSpRules:null;
   if(rules && planKey && planKey!=='auto' && typeof roiApplyFloorPlanToRules==='function'){
     roiApplyFloorPlanToRules(rules, planKey);
+    /* Tiers that are new on this plan start at the plan's own minimums instead of $0. */
+    var mins=(typeof roiFloorPlanTierMins==='function')?roiFloorPlanTierMins(planKey, window._roiSpEditing.start||''):{};
+    (rules.tiers||[]).forEach(function(tier){
+      ['High','Low'].forEach(function(season){
+        Object.keys(tier[season]||{}).forEach(function(day){
+          var tb=tier[season][day]&&tier[season][day].tables;
+          if(!tb) return;
+          (rules.tableCats||[]).forEach(function(c){
+            if(!(tb[c]>0)) tb[c]=mins[roiNormTierName(c)]||0;
+          });
+        });
+      });
+    });
   }
   var ev=Object.assign({}, window._roiSpEditing, {rules:rules});
   if(typeof renderRoiSpCustomEditor==='function') renderRoiSpCustomEditor(ev);
@@ -1571,7 +1593,8 @@ function _roiSpSyncDerivedFromTables(root){
       if(!rules.tiers[ti][season][day]) rules.tiers[ti][season][day]={roi:0,sales:0,tables:{}};
       rules.tiers[ti][season][day].sales=sum;
       if(fee>0) rules.tiers[ti][season][day].roi=roi;
-      rules.tiers[ti][season][day].tables=tables;
+      /* Keep minimums of tiers not on this plan, so switching back restores them. */
+      rules.tiers[ti][season][day].tables=Object.assign({}, rules.tiers[ti][season][day].tables||{}, tables);
     }
   });
 }
@@ -1683,6 +1706,8 @@ function _collectRoiSpCustomRules(){
       Object.keys((tier&&tier[season])||{}).forEach(function(day){
         var d=tier[season][day];
         if(!d) return;
+        /* Save only the tiers that exist on the chosen floor plan. */
+        if(d.tables&&cats.length) Object.keys(d.tables).forEach(function(k){ if(cats.indexOf(k)<0) delete d.tables[k]; });
         var sum=Math.round(+(typeof roiVerifyCapacity==='function'?roiVerifyCapacity(0, d.tables||{}, cats, counts).sum:0)||0);
         if(!(sum>0)) return;
         d.sales=sum;
@@ -1714,6 +1739,7 @@ function saveRoiSpecialForm(uid){
   var end=meta.end||start;
   if(!label.trim()||!venue||!start){ alert('This performance is missing a name, venue, or date.'); return; }
   if(end<start) end=start;
+  if(window._fbOnline===false||!window._fbRef){ alert('Not saved: the app is offline. Keep this window open and press Save again once it reconnects.'); return; }
 
   var rec={
     dj:meta.dj||'',
@@ -1737,7 +1763,15 @@ function saveRoiSpecialForm(uid){
     if(other&&other.venue===venue&&other.start===start&&other.end===end) delete ROI_SPECIAL_EVENTS[k];
   });
   ROI_SPECIAL_EVENTS[newUid]=rec;
-  saveRoiSpecialEvents();
+  _roiSpSaveNote={text:'Saving '+rec.label+'…', cls:''};
+  saveRoiSpecialEvents(function(err){
+    _roiSpSaveNote=err
+      ? {text:'NOT SAVED: '+rec.label+'. Please try again.', cls:' bad'}
+      : {text:'✓ Saved '+rec.label+' at '+new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}), cls:' ok'};
+    var el=document.getElementById('roiSpSaveNote');
+    if(el){ el.textContent=_roiSpSaveNote.text; el.className='roi-sp-save-note'+_roiSpSaveNote.cls; }
+    if(err) alert('This special performance was not saved. Please try again.');
+  });
   _roiSpFeedGuestShow(rec);
   _roiEditSpecialUid=null;
   _roiSpForceCustom=false;

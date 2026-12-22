@@ -2353,10 +2353,36 @@ function loadSavedRoiSpecialEvents(){
       if(parsed && typeof parsed==='object') ROI_SPECIAL_EVENTS=parsed;
     }
   }catch(e){}
+  roiSpecialMarkSynced();
 }
-function saveRoiSpecialEvents(){
+/* Last known saved copy of each special (uid -> JSON). A save writes only the records that differ from it. */
+var _roiSpSynced=_roiSpSynced||{};
+function roiSpecialMarkSynced(){
+  _roiSpSynced={};
+  Object.keys(ROI_SPECIAL_EVENTS||{}).forEach(function(uid){ _roiSpSynced[uid]=JSON.stringify(ROI_SPECIAL_EVENTS[uid]); });
+}
+/* Writes only added, changed, or deleted specials, so one browser never overwrites another user's record.
+   done(err) runs once the database has answered. */
+function saveRoiSpecialEvents(done){
   try{ localStorage.setItem('rdg_roi_special_events', JSON.stringify(ROI_SPECIAL_EVENTS)); }catch(e){}
-  if(window._fbSave) window._fbSave('roiSpecialEvents', ROI_SPECIAL_EVENTS);
+  var patch={}, n=0;
+  Object.keys(ROI_SPECIAL_EVENTS||{}).forEach(function(uid){
+    var s=JSON.stringify(ROI_SPECIAL_EVENTS[uid]);
+    if(s!==_roiSpSynced[uid]){ patch[uid]=JSON.parse(s); n++; }
+  });
+  Object.keys(_roiSpSynced).forEach(function(uid){
+    if(!ROI_SPECIAL_EVENTS[uid]){ patch[uid]=null; n++; }
+  });
+  function finish(err){
+    if(err) console.error('Special performance save failed', err);
+    if(typeof done==='function') done(err||null);
+  }
+  if(!n) finish(null);
+  else if(!window._fbRef) finish(new Error('No database connection'));
+  else{
+    try{ window._fbRef.child('roiSpecialEvents').update(patch, finish); }
+    catch(eSave){ finish(eSave); }
+  }
   refreshAllRoiDerivedData();
 }
 function roiSpecialEventFor(venue, dateStr){
@@ -2412,8 +2438,10 @@ function _roiRound3(n){
 /* Table total for one special-performance night: each category's table count × its minimum. */
 function roiSpecialBsSetSum(venue, dateStr, floorPlan, rules, dayData){
   if(!dayData) return 0;
-  var assigned=(typeof roiAssignedFloorPlan==='function')?roiAssignedFloorPlan(venue, dateStr):null;
-  var plan=(assigned&&assigned.tableKey)||floorPlan||'auto';
+  /* The floor plan picked on the special wins. The date's plan is only the default. */
+  var chosen=(floorPlan&&floorPlan!=='auto')?floorPlan:'';
+  var assigned=(!chosen&&typeof roiAssignedFloorPlan==='function')?roiAssignedFloorPlan(venue, dateStr):null;
+  var plan=chosen||(assigned&&assigned.tableKey)||'auto';
   if((!plan||plan==='auto')&&rules&&rules.floorPlan) plan=rules.floorPlan;
   var countsMeta=(typeof roiTableCountsForRulesVenue==='function')
     ? roiTableCountsForRulesVenue(venue, {dateStr:dateStr||'', floorPlan:plan})
