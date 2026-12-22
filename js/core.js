@@ -2353,7 +2353,27 @@ function loadSavedRoiSpecialEvents(){
       if(parsed && typeof parsed==='object') ROI_SPECIAL_EVENTS=parsed;
     }
   }catch(e){}
+  roiSpecialKeepNewest(true);
   roiSpecialMarkSynced();
+}
+/* Newest copy of each special this browser has seen. If an older copy comes back from the database
+   (a tab on an old version rewriting everything), the newest one is restored. Deleted specials stay deleted. */
+var _roiSpNewest=_roiSpNewest||{};
+function roiSpecialKeepNewest(localOnly){
+  var patch={}, n=0;
+  Object.keys(ROI_SPECIAL_EVENTS||{}).forEach(function(uid){
+    var ev=ROI_SPECIAL_EVENTS[uid];
+    if(!ev) return;
+    var at=String(ev.updatedAt||''), seen=_roiSpNewest[uid];
+    if(!seen||at>=seen.at){ _roiSpNewest[uid]={at:at, json:JSON.stringify(ev)}; return; }
+    ROI_SPECIAL_EVENTS[uid]=JSON.parse(seen.json);
+    if(!localOnly&&!seen.healed){ seen.healed=true; patch[uid]=JSON.parse(seen.json); n++; }
+  });
+  if(!n) return;
+  console.warn('Restoring newer special performances', Object.keys(patch));
+  setTimeout(function(){
+    try{ window._fbRef.child('roiSpecialEvents').update(patch); }catch(e){ console.error('Special restore failed', e); }
+  },0);
 }
 /* Last known saved copy of each special (uid -> JSON). A save writes only the records that differ from it. */
 var _roiSpSynced=_roiSpSynced||{};

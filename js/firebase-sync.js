@@ -1398,7 +1398,10 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
       }catch(eRem){}
     }
     /* Saved specials are never removed in the background. Every record stays until someone deletes it. */
-    if(data.roiSpecialEvents) ROI_SPECIAL_EVENTS = data.roiSpecialEvents;
+    if(data.roiSpecialEvents){
+      ROI_SPECIAL_EVENTS = data.roiSpecialEvents;
+      if(typeof roiSpecialKeepNewest==='function') roiSpecialKeepNewest();
+    }
     if(Object.prototype.hasOwnProperty.call(data, 'showTargetLocks')){
       window._showTargetLocks = (data.showTargetLocks && typeof data.showTargetLocks==='object') ? data.showTargetLocks : {};
       window._showTargetLocksReady = true;

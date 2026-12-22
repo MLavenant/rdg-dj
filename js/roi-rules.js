@@ -1762,6 +1762,9 @@ function saveRoiSpecialForm(uid){
     var other=ROI_SPECIAL_EVENTS[k];
     if(other&&other.venue===venue&&other.start===start&&other.end===end) delete ROI_SPECIAL_EVENTS[k];
   });
+  /* Always newer than the copy it replaces, even if this computer's clock runs behind. */
+  var prevAt=Date.parse((ROI_SPECIAL_EVENTS[newUid]||{}).updatedAt||'')||0;
+  if(Date.parse(rec.updatedAt)<=prevAt) rec.updatedAt=new Date(prevAt+1).toISOString();
   ROI_SPECIAL_EVENTS[newUid]=rec;
   _roiSpSaveNote={text:'Saving '+rec.label+'…', cls:''};
   saveRoiSpecialEvents(function(err){
