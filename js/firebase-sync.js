@@ -1493,10 +1493,11 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
       else window.FLASH_PL_OVERLAY = data.flashPlOverlay;
     }
     // Accounting status + history
-    var acctSig = data.acctData ? JSON.stringify(data.acctData) : '';
-    var acctChanged = (acctSig !== window._lastAcctDataSig);
-    if(acctChanged) window._lastAcctDataSig = acctSig;
-    if(data.acctData){
+    /* The listener hands over a new object only when accounting really changed. Comparing the text of the whole
+       tracker on every sync of anything froze the page. */
+    var acctChanged = (data.acctData !== window._lastAcctDataRef);
+    if(acctChanged) window._lastAcctDataRef = data.acctData;
+    if(data.acctData && acctChanged){
       if(typeof _acctAcceptRemote==='function') _acctAcceptRemote(data.acctData);
       else acctData = data.acctData;
     }
@@ -1917,21 +1918,12 @@ function getAcct(d){
   }
   return _acctNormalize(acctData[k]);
 }
-function _pushAcctUndo(label){
-  var before=_clone(acctData);
-  pushUndo(label,function(){
-    acctData=_clone(before)||{};
-    _acctPersist();
-  });
-}
 function addAcctItem(ds){
-  _pushAcctUndo('Add accounting cost line');
   var acct=getAcct(ds);
   acct.items.push({name:'Other',amount:null});
   renderAccounting();
 }
 function removeAcctItem(ds,idx){
-  _pushAcctUndo('Remove accounting cost line');
   var acct=getAcct(ds);
   acct.items.splice(idx,1);
   renderAccounting();

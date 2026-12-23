@@ -1276,9 +1276,14 @@ function _acctIsAutoMissing(st){
 }
 /* A status someone already set always shows. With none set, the default follows the PDFs:
    missing invoice, missing contract, or both. Manual choices (including Missing*) always stick. */
+function _acctApPicked(acct){
+  var log=(acct&&acct.log)||[];
+  for(var i=log.length-1;i>=0;i--) if(log[i]&&log[i].field==='AP Status') return _acctCanonicalApStatus(log[i].to)===acct.apStatus;
+  return false;
+}
 function acctShownAp(acct){
   var st=(acct&&acct.apStatus)||'';
-  if(st && (acct.apManual || !_acctIsAutoMissing(st))) return st;
+  if(st && (acct.apManual || !_acctIsAutoMissing(st) || _acctApPicked(acct))) return st;
   return acctGapStatus(acct);
 }
 function acctNightRecord(show){
@@ -1303,18 +1308,16 @@ function acctNightDocsReady(show){
 }
 function acctSyncApFromDocs(ds){
   if(!ds||typeof getAcct!=='function') return;
-  var acct=_acctNormalize(getAcct(ds));
+  var acct=_acctNormalize(String(ds).indexOf('|')>=0?acctData[ds]:getAcct(ds));
+  if(!acct) return;
   var prev=acct.apStatus||'';
-  /* Never touch a status someone manually set. Only the automatic Missing* default follows the PDFs. */
-  if(acct.apManual || !_acctIsAutoMissing(prev)) return;
+  /* Never touch a status a person set. Only the automatic Missing* default follows the PDFs. */
+  if(acct.apManual || !_acctIsAutoMissing(prev) || _acctApPicked(acct)) return;
   var next=acctGapStatus(acct)||'';
   if(prev===next) return;
   acct.apStatus=next||null;
   if(typeof _acctEffectiveStatus==='function') acct.status=_acctEffectiveStatus(acct);
-  _acctPersistDay(ds);
-}
-function _acctSafeFileName(name){
-  return String(name||'document.pdf').replace(/[\\\/:#?*"<>|]+/g,'_').replace(/\s+/g,'_').slice(0,120);
+  _acctPersistDay(ds, ['apStatus']);
 }
 function _acctGuessPdfPages(file){
   return new Promise(function(resolve){
@@ -1349,7 +1352,7 @@ function _acctDocDropHtml(ds, kind, docs, tone){
     var landed=doc.id&&fresh[doc.id]?' acct-doc-landed':'';
     h+='<div class="acct-doc-chip'+landed+'">'
       +'<span class="acct-doc-badge">PDF</span>'
-      +'<a href="'+_escHtml(doc.url)+'" target="_blank" rel="noopener" title="'+_escHtml(doc.name||'PDF')+'" onclick="event.stopPropagation()">'+_escHtml(doc.name||'PDF')+'</a>'
+      +'<a href="'+_escHtml(doc.url||'#')+'"'+(doc.stored?' data-file="'+_escHtml(doc.id)+'"':'')+' target="_blank" rel="noopener" title="'+_escHtml(doc.name||'PDF')+'" onclick="event.stopPropagation()">'+_escHtml(doc.name||'PDF')+'</a>'
       +pages
       +'<button type="button" class="acct-doc-del" data-ds="'+ds+'" data-kind="'+kind+'" data-idx="'+idx+'" data-action="docDel" title="Remove">&#10005;</button>'
       +'</div>';
@@ -1357,94 +1360,10 @@ function _acctDocDropHtml(ds, kind, docs, tone){
   h+='</div>'+hint+'</div>';
   return h;
 }
-function _acctRememberDocs(ds, ids){
-  var acct=getAcct(ds);
-  var want={};
-  (ids||[]).forEach(function(id){ if(id) want[id]=1; });
-  window._acctDocHold=window._acctDocHold||{};
-  var prev=window._acctDocHold[ds]||{invoices:[],contracts:[]};
-  ['invoices','contracts'].forEach(function(field){
-    var kept=(prev[field]||[]).filter(function(d){ return d&&d.id&&!want[d.id]; });
-    (acct[field]||[]).forEach(function(d){ if(d&&d.id&&want[d.id]) kept.push(d); });
-    prev[field]=kept;
-  });
-  window._acctDocHold[ds]=prev;
-}
-function _acctForgetDoc(ds, id){
-  if(!id) return;
-  window._acctDocTomb=window._acctDocTomb||{};
-  window._acctDocTomb[id]=1;
-  var hold=window._acctDocHold&&window._acctDocHold[ds];
-  if(!hold) return;
-  ['invoices','contracts'].forEach(function(field){
-    hold[field]=(hold[field]||[]).filter(function(d){ return d&&d.id!==id; });
-  });
-}
-/* A live snapshot must not drop a PDF that was just saved here, and must not bring back one just deleted. */
 function _acctAcceptRemote(remote){
-  if(!remote||typeof remote!=='object'){ acctData=remote||{}; return; }
-  var hold=window._acctDocHold||{};
-  var tomb=window._acctDocTomb||{};
-  var rawIds={};
-  Object.keys(remote).forEach(function(k){
-    var day=remote[k];
-    if(!day||typeof day!=='object') return;
-    ['invoices','contracts'].forEach(function(field){
-      (day[field]||[]).forEach(function(d){ if(d&&d.id) rawIds[d.id]=1; });
-    });
-  });
-  Object.keys(tomb).forEach(function(id){ if(!rawIds[id]) delete tomb[id]; });
-  var rewrite={};
-  function applyDay(k, day){
-    ['invoices','contracts'].forEach(function(field){
-      var list=Array.isArray(day[field])?day[field].slice():[];
-      var kept=list.filter(function(d){ return d&&d.id&&!tomb[d.id]; });
-      var seen={};
-      kept.forEach(function(d){ seen[d.id]=1; });
-      var extra=((hold[k]&&hold[k][field])||[]).filter(function(d){ return d&&d.id&&!tomb[d.id]&&!seen[d.id]; });
-      if(hold[k]&&hold[k][field]) hold[k][field]=hold[k][field].filter(function(d){ return d&&d.id&&!seen[d.id]&&!tomb[d.id]; });
-      if(extra.length||kept.length!==list.length){
-        day[field]=kept.concat(extra);
-        rewrite[k]=1;
-      }
-    });
-  }
-  Object.keys(remote).forEach(function(k){
-    if(remote[k]&&typeof remote[k]==='object') applyDay(k, remote[k]);
-  });
-  /* Preserve just-written AP Status and Notes for 15s against stale remote snapshots. */
-  var fHold=window._acctFieldHold||{};
-  var nowF=Date.now();
-  Object.keys(fHold).forEach(function(k){
-    var h=fHold[k];
-    if(!h || (nowF-h.at)>15000){ delete fHold[k]; return; }
-    if(!remote[k] || typeof remote[k]!=='object') remote[k]={};
-    if(h.hasAp){
-      remote[k].apStatus=h.apStatus;
-      remote[k].apManual=!!h.apManual;
-      remote[k].status=_acctEffectiveStatus(remote[k]);
-      rewrite[k]=1;
-    }
-    if(h.hasNote){
-      remote[k].note=h.note;
-      rewrite[k]=1;
-    }
-  });
-  acctData=remote;
-  var now=Date.now();
-  window._acctHoldRewrite=window._acctHoldRewrite||{};
-  Object.keys(rewrite).forEach(function(k){
-    var prev=window._acctHoldRewrite[k]||0;
-    if(now-prev<4000) return;
-    window._acctHoldRewrite[k]=now;
-    try{ _acctPersistDay(k); }catch(e){}
-  });
-}
-function _acctStorageRef(){
-  try{
-    if(!window._fbStorage) window._fbStorage=firebase.storage();
-    return window._fbStorage;
-  }catch(e){ return null; }
+  /* Firebase already keeps this browser's unsent edits on top of what it receives. Never write from here:
+     a write triggered by a sync used to resend the whole tracker after every edit. */
+  acctData=(remote&&typeof remote==='object')?remote:{};
 }
 function _acctIsPdfFile(file){
   if(!file) return false;
@@ -1474,7 +1393,11 @@ function addAcctPdfFiles(ds, kind, files){
     alert('This box holds '+ACCT_DOC_MAX+' PDFs. Adding '+room+' of the '+list.length+' you dropped.');
     list=list.slice(0, room);
   }
-  var venue=(typeof acctVenue==='function'?acctVenue():curAcctV)||curV||'venue';
+  var big=list.filter(function(f){ return f.size>ACCT_FILE_MAX; });
+  if(big.length){ alert('Too large (7 MB maximum per PDF): '+big.map(function(f){ return f.name; }).join(', ')); return; }
+  if(window._fbOnline===false){ alert('The app is offline. The PDF was not uploaded. Try again once it reconnects.'); return; }
+  /* Locked to this night now, so changing venue or month during the upload cannot misfile it. */
+  var recKey=acctKey(ds);
   var by=_acctSoftEditorName();
   var drop=document.querySelector('#acctBody .acct-doc-drop[data-ds="'+ds+'"][data-kind="'+kind+'"]');
   if(drop) drop.classList.add('acct-doc-busy');
@@ -1487,56 +1410,52 @@ function addAcctPdfFiles(ds, kind, files){
           doc:{
             id:stamp,
             name:file.name||'document.pdf',
-            url:dataUrl,
-            path:'',
+            stored:1,
             size:file.size||null,
             pages:pages,
             uploadedAt:new Date().toISOString(),
             uploadedBy:by
-          }
+          },
+          data:dataUrl
         };
       });
     });
   })).then(function(items){
-    var acct=getAcct(ds);
-    _pushAcctUndo('Upload accounting '+kind+' PDF');
+    /* The file is stored first. It is listed on the night only once the database has confirmed it. */
+    return Promise.all(items.map(function(it){
+      return new Promise(function(resolve, reject){
+        _acctTrackedWrite('acctFiles/'+it.doc.id, {name:it.doc.name, key:recKey, data:it.data}, 'set', function(err){ if(err) reject(err); else resolve(); });
+      });
+    })).then(function(){ return items; });
+  }).then(function(items){
+    if(!acctData[recKey]) acctData[recKey]={items:[],r365:0};
+    var acct=_acctNormalize(acctData[recKey]);
     acct[key]=(acct[key]||[]).concat(items.map(function(it){ return it.doc; }));
     _acctPushLog(acct, kind==='invoice'?'Invoice PDF':'Contract PDF', '', items.length+' file(s)', by);
-    _acctRememberDocs(ds, items.map(function(it){ return it.doc.id; }));
     window._acctFreshDocs=window._acctFreshDocs||{};
     window._acctFreshZones=window._acctFreshZones||{};
-    items.forEach(function(it){ if(it.doc&&it.doc.id) window._acctFreshDocs[it.doc.id]=1; });
+    items.forEach(function(it){ window._acctFreshDocs[it.doc.id]=1; });
     window._acctFreshZones[ds+'|'+kind]=1;
-    _acctPersistDay(ds);
-    acctSyncApFromDocs(ds);
+    _acctPersistDay(recKey, [key]);
+    acctSyncApFromDocs(recKey);
     if(curView==='accounting') renderAccounting();
-    items.forEach(function(it){ _acctStorePdfFile(ds, kind, venue, it); });
   }).catch(function(err){
     console.error(err);
-    alert('Could not read that PDF. Try again, or choose the file from the box.');
+    alert('That PDF was not saved. Try again, or choose the file from the box.');
     if(drop) drop.classList.remove('acct-doc-busy');
   });
 }
-function _acctStorePdfFile(ds, kind, venue, item){
-  var storage=_acctStorageRef();
-  if(!storage||!item||!item.file||!item.doc) return;
-  var stamp=item.doc.id;
-  var path='rdg/acctDocs/'+_acctSafeFileName(venue)+'/'+ds+'/'+kind+'/'+stamp+'_'+_acctSafeFileName(item.file.name);
-  var ref=storage.ref(path);
-  ref.put(item.file, {contentType:'application/pdf', customMetadata:{originalName:item.file.name||'document.pdf'}}).then(function(){
-    return ref.getDownloadURL();
-  }).then(function(url){
-    var acct=getAcct(ds);
-    var docs=acct[_acctDocsKey(kind)]||[];
-    var doc=null;
-    for(var i=0;i<docs.length;i++) if(docs[i]&&docs[i].id===stamp) doc=docs[i];
-    if(!doc) return;
-    doc.url=url;
-    doc.path=path;
-    _acctPersistDay(ds);
-  }).catch(function(err){
-    console.error(err);
-  });
+function _acctOpenPdf(id, dataUrl){
+  var win=window.open('','_blank');
+  function show(data){
+    if(!data){ if(win) win.close(); alert('That PDF could not be opened. Refresh and try again.'); return; }
+    fetch(data).then(function(r){ return r.blob(); }).then(function(blob){
+      var url=URL.createObjectURL(blob);
+      if(win) win.location=url; else window.open(url,'_blank');
+    }).catch(function(){ show(null); });
+  }
+  if(dataUrl){ show(dataUrl); return; }
+  window._fbRef.child('acctFiles/'+id+'/data').once('value').then(function(s){ show(s.val()); }, function(){ show(null); });
 }
 function removeAcctPdf(ds, kind, idx){
   var acct=_acctNormalize(getAcct(ds));
@@ -1545,17 +1464,12 @@ function removeAcctPdf(ds, kind, idx){
   var doc=docs[idx];
   if(!doc) return;
   if(!confirm('Remove '+((doc.name)||'this PDF')+'?')) return;
-  _pushAcctUndo('Remove accounting '+kind+' PDF');
-  _acctForgetDoc(ds, doc.id);
   docs.splice(idx,1);
   acct[key]=docs;
   _acctPushLog(acct, kind==='invoice'?'Invoice PDF':'Contract PDF', doc.name||'', 'removed', _acctSoftEditorName());
-  _acctPersistDay(ds);
+  _acctPersistDay(ds, [key]);
   acctSyncApFromDocs(ds);
-  var storage=_acctStorageRef();
-  if(storage && doc.path){
-    try{ storage.ref(doc.path).delete().catch(function(){}); }catch(e){}
-  }
+  if(doc.stored&&window._fbRef) window._fbRef.child('acctFiles/'+doc.id).remove();
   if(curView==='accounting') renderAccounting();
 }
 function wireAccountingDocDrops(){
@@ -1600,14 +1514,11 @@ function wireAccountingDocDrops(){
     });
     zone.querySelectorAll('.acct-doc-chip a').forEach(function(a){
       a.addEventListener('click',function(e){
-        var href=a.getAttribute('href')||'';
-        if(href.indexOf('data:')!==0) return;
+        var href=a.getAttribute('href')||'', id=a.getAttribute('data-file');
+        if(!id&&href.indexOf('data:')!==0) return;
         e.preventDefault();
         e.stopPropagation();
-        fetch(href).then(function(r){ return r.blob(); }).then(function(blob){
-          var url=URL.createObjectURL(blob);
-          window.open(url,'_blank');
-        }).catch(function(){});
+        _acctOpenPdf(id, id?'':href);
       });
     });
   });
@@ -1725,21 +1636,61 @@ function _acctEffectiveStatus(acct){
   _acctNormalize(acct);
   return acct.apStatus || acct.djStatus || acct.status || null;
 }
-function _acctPersist(){
-  try{ if(window._fbSave) window._fbSave('acctData', acctData); }catch(e){}
+/* Saves only the named fields of one night, so two people can work on the same night without overwriting each other.
+   ds is a date (current venue and year) or a full record key. The save is tracked until the database confirms it. */
+function _acctPersistDay(ds, fields){
+  if(!ds) return;
+  var k=String(ds).indexOf('|')>=0?String(ds):acctKey(ds);
+  var rec=acctData&&acctData[k];
+  if(!rec) return;
+  var patch={};
+  (fields||['djStatus']).concat(['status','log','updatedAt','updatedBy']).forEach(function(f){
+    patch[f]=rec[f]===undefined?null:JSON.parse(JSON.stringify(rec[f]));
+  });
+  _acctTrackedWrite('acctData/'+k, patch, 'update');
 }
-/* Prefer day-scoped writes so status changes do not rewrite the whole acct tree. */
-function _acctPersistDay(ds){
-  if(!ds){ _acctPersist(); return; }
+/* Pending accounting saves: shown next to the month title, and closing the tab warns while one is unconfirmed. */
+var _acctSaves={pending:0, failed:0, at:null, oldest:null};
+var ACCT_FILE_MAX=7*1024*1024;
+function _acctTrackedWrite(path, value, how, done){
+  _acctSaves.pending++;
+  _acctSaves.failed=0;
+  _acctPaintSaveState();
+  setTimeout(_acctPaintSaveState, 6000);
+  var started=Date.now(), answered=false;
+  _acctSaves.oldest=_acctSaves.oldest||started;
+  function finish(err){
+    if(answered) return;
+    answered=true;
+    _acctSaves.pending=Math.max(0,_acctSaves.pending-1);
+    if(!_acctSaves.pending) _acctSaves.oldest=null;
+    if(err){ _acctSaves.failed++; console.error('Accounting save failed', path, err); }
+    else { _acctSaves.failed=0; _acctSaves.at=new Date(); }
+    _acctPaintSaveState();
+    if(typeof done==='function'){ done(err||null); return; }
+    if(err) alert('Your last accounting change was NOT saved. Please make the change again. If this keeps happening, refresh the page.');
+  }
   try{
-    var k=(typeof acctKey==='function')?acctKey(ds):String(ds);
-    if(window._fbRef && acctData && acctData[k]!=null){
-      window._fbRef.child('acctData/'+k).set(acctData[k]);
-    } else {
-      _acctPersist();
-    }
-  }catch(e){ _acctPersist(); }
+    if(!window._fbRef) throw new Error('No database connection');
+    window._fbRef.child(path)[how||'set'](value, finish);
+  }catch(e){ finish(e); }
 }
+function _acctPaintSaveState(){
+  var el=document.getElementById('acctSaveState');
+  if(!el) return;
+  var s=_acctSaves, txt='', cls='';
+  if(s.failed){ txt='✕ Last change not saved'; cls=' bad'; }
+  else if(s.pending && (window._fbOnline===false || (s.oldest && Date.now()-s.oldest>5500))){ txt='Not saved yet, reconnecting. Keep this tab open.'; cls=' bad'; }
+  else if(s.pending) txt='Saving…';
+  else if(s.at){ txt='✓ Saved '+s.at.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}); cls=' ok'; }
+  el.textContent=txt;
+  el.className='acct-save-state'+cls;
+}
+window.addEventListener('beforeunload', function(e){
+  if(!_acctSaves.pending) return;
+  e.preventDefault();
+  e.returnValue='';
+});
 function _acctEditorName(){
   var by=sessionStorage.getItem('rdg_acct_editor')||'';
   if(!by){
@@ -1794,7 +1745,6 @@ function updateAcctDjStatus(ds,val,sel){
     try{ if(sel) sel.value=prev; }catch(eBlock){}
     return;
   }
-  _pushAcctUndo('Change DJ status');
   var by=_acctSoftEditorName();
   acct.djStatus=next||null;
   /* Clearing Not set must also clear legacy status or Confirmed resurrects via _acctNormalize */
@@ -1966,18 +1916,11 @@ function updateAcctApStatus(ds,val,sel){
     if(sel) sel.value=prev;
     return;
   }
-  _pushAcctUndo('Change AP status');
   acct.apStatus=next||null;
   acct.apManual=!!next;
   acct.status=_acctEffectiveStatus(acct);
   _acctPushLog(acct,'AP Status',prev,acct.apStatus||'',by);
-  try{
-    var k=(typeof acctKey==='function')?acctKey(ds):String(ds);
-    window._acctFieldHold=window._acctFieldHold||{};
-    var prevH=window._acctFieldHold[k]||{};
-    window._acctFieldHold[k]=Object.assign({}, prevH, {hasAp:true, apStatus:acct.apStatus, apManual:acct.apManual, at:Date.now()});
-  }catch(eH){}
-  _acctPersistDay(ds);
+  _acctPersistDay(ds, ['apStatus','apManual']);
   renderAccounting();
 }
 function updateAcctNote(ds,val){
@@ -1986,22 +1929,21 @@ function updateAcctNote(ds,val){
   var next=String(val==null?'':val).trim()||null;
   var prev=acct.note||null;
   if((prev||'')===(next||'')) return;
-  _pushAcctUndo('Edit accounting note');
   acct.note=next;
-  _acctPushLog(acct,'Notes',prev||'',next||'(cleared)',_acctSoftEditorName());
-  try{
-    var k=(typeof acctKey==='function')?acctKey(ds):String(ds);
-    window._acctFieldHold=window._acctFieldHold||{};
-    var prevH=window._acctFieldHold[k]||{};
-    window._acctFieldHold[k]=Object.assign({}, prevH, {hasNote:true, note:acct.note, at:Date.now()});
-  }catch(eH){}
+  /* Autosave runs while typing. Keep one history line per person per editing session, not one per pause. */
+  var by=_acctSoftEditorName(), last=(acct.log||[])[acct.log.length-1];
+  if(last&&last.field==='Notes'&&last.by===by&&Date.now()-Date.parse(last.at)<600000){
+    last.to=next||'(cleared)';
+    acct.updatedAt=last.at=new Date().toISOString();
+    acct.updatedBy=by;
+  }else _acctPushLog(acct,'Notes',prev||'',next||'(cleared)',by);
   try{
     if(typeof inboxNotify==='function'){
       var nShow=SCHED.filter(function(x){ return x&&x.d===ds&&(x.v||x.venue)===curAcctV&&x._s!=='empty'; })[0];
       inboxNotify(prev, next, {kind:'Accounting note', view:'accounting', venue:curAcctV, date:ds, dj:nShow?(typeof djLabel==='function'?djLabel(nShow.dj):nShow.dj):''});
     }
   }catch(eInbox){}
-  _acctPersistDay(ds);
+  _acctPersistDay(ds, ['note']);
 }
 function updateShowAgency(uid, idx, val, ds){
   var r=_findSchedByUidOrIdx
@@ -2197,9 +2139,8 @@ function showAcctHistory(ds){
   document.body.appendChild(modal);
 }
 function updateR365(inp,ds){
-  _pushAcctUndo('Change R365 status');
   getAcct(ds).r365=inp.checked?1:0;
-  _acctPersist();
+  _acctPersistDay(ds, ['r365']);
 }
 function setAcctStatusFilter(status){
   _acctStatusFilter = (_acctStatusFilter===status) ? null : status;
