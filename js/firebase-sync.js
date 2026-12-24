@@ -1407,12 +1407,18 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
       window._showTargetLocksReady = true;
     }
     if(Object.prototype.hasOwnProperty.call(data, 'roiFloorPlans')){
+      /* A new object means a real update. Record it before the defaults below touch it. */
+      if(data.roiFloorPlans!==window._lastRoiFpRef||!_roiFpSynced){
+        window._lastRoiFpRef=data.roiFloorPlans;
+        roiFloorMarkSynced(data.roiFloorPlans);
+      }
       ROI_FLOOR_PLANS = data.roiFloorPlans && typeof data.roiFloorPlans==='object' ? data.roiFloorPlans : {};
     }
     if(typeof ensureDefaultRoiFloorPlans==='function'){
       var seededFp=ensureDefaultRoiFloorPlans();
-      if(seededFp && window._fbSave){
-        try{ window._fbSave('roiFloorPlans', ROI_FLOOR_PLANS); }catch(eFp){}
+      /* Never write before the saved plans have loaded: that would replace them with the defaults. */
+      if(seededFp && _roiFpSynced){
+        try{ _roiFpWriteChanged(); }catch(eFp){}
       }
     }
     /* Custom specials: BS Target follows the table total, ROI is that total ÷ DJ fee.
@@ -1426,8 +1432,11 @@ SCHED.forEach(function(r){ ensureShowUid(r); });
     if(roiChanged) window._lastRoiSig=roiSig;
     if(typeof _roiSpMaybeSyncGuestRows==='function') setTimeout(function(){ _roiSpMaybeSyncGuestRows(0); }, 2500);
     if(roiChanged&&window._fbReady){
-      if(typeof recalcAllSchedTargets==='function') recalcAllSchedTargets();
-      if(typeof refreshForecastRoiCache==='function') refreshForecastRoiCache();
+      if(typeof curView!=='undefined' && curView==='roi-rules' && typeof refreshAllRoiDerivedData==='function') refreshAllRoiDerivedData();
+      else{
+        if(typeof recalcAllSchedTargets==='function') recalcAllSchedTargets();
+        if(typeof refreshForecastRoiCache==='function') refreshForecastRoiCache();
+      }
       try{
         if(!roiTyping && typeof curView!=='undefined' && (curView==='calendar'||curView==='vip'||curView==='forecast'||curView==='rolling'||curView==='budget'||curView==='accounting'||curView==='mrecap'||curView==='allshows') && typeof go==='function'){
           go();

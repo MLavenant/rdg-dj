@@ -840,9 +840,31 @@ function _fv3dPlanPayloadFromPreset(presetKey){
     hotspots:JSON.parse(JSON.stringify(FV_3D_HOTSPOTS[pre.tableKey]||{}))
   };
 }
+/* Last known saved copy of each floor plan (uid -> JSON); null until the database copy has loaded. */
+var _roiFpSynced=null;
+function roiFloorMarkSynced(plans){
+  _roiFpSynced={};
+  Object.keys(plans||{}).forEach(function(uid){ _roiFpSynced[uid]=JSON.stringify(plans[uid]); });
+}
+/* Writes only added, changed, or deleted plans, so one browser never overwrites another user's plan. */
+function _roiFpWriteChanged(){
+  var patch={}, n=0;
+  if(_roiFpSynced){
+    Object.keys(ROI_FLOOR_PLANS||{}).forEach(function(uid){
+      var s=JSON.stringify(ROI_FLOOR_PLANS[uid]);
+      if(s!==_roiFpSynced[uid]){ patch[uid]=JSON.parse(s); n++; }
+    });
+    Object.keys(_roiFpSynced).forEach(function(uid){ if(!ROI_FLOOR_PLANS[uid]){ patch[uid]=null; n++; } });
+    if(!n) return;
+  }
+  _roiSaveStarted();
+  if(!_roiFpSynced||!window._fbRef){ _roiSaveEnded(new Error('Floor plans have not loaded yet')); return; }
+  try{ window._fbRef.child('roiFloorPlans').update(patch, _roiSaveEnded); }
+  catch(e){ _roiSaveEnded(e); }
+}
 function saveRoiFloorPlans(){
   try{ localStorage.setItem('rdg_roi_floor_plans', JSON.stringify(ROI_FLOOR_PLANS)); }catch(e){}
-  if(window._fbSave) window._fbSave('roiFloorPlans', ROI_FLOOR_PLANS);
+  _roiFpWriteChanged();
   if(typeof refreshAllRoiDerivedData==='function') refreshAllRoiDerivedData();
   try{
     if(typeof curView!=='undefined' && curView==='3d'){
@@ -2749,6 +2771,16 @@ function saveShowTargetLock(r, roiTarget){
 }
 /* Recompute ROI-derived targets everywhere (calendar SCHED, forecast cache, open views). */
 function refreshAllRoiDerivedData(){
+  /* On the rules page, recalculate every show once, shortly after the last edit. */
+  if(typeof curView!=='undefined'&&curView==='roi-rules'){
+    clearTimeout(window._roiDerivedWait);
+    window._roiDerivedWait=setTimeout(_roiRefreshDerivedNow, 500);
+    return;
+  }
+  _roiRefreshDerivedNow();
+}
+function _roiRefreshDerivedNow(){
+  clearTimeout(window._roiDerivedWait);
   recalcAllSchedTargets();
   if(typeof refreshForecastRoiCache==='function') refreshForecastRoiCache();
   var view=typeof curView!=='undefined'?curView:'';

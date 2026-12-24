@@ -317,7 +317,43 @@ function _roiRulesScroller(){
 /* A cell edit stays pending until the server copy matches it. A full rules
    write from another open dashboard cannot put the old number back. */
 var ROI_CELL_QUEUE_KEY='rdg_roi_cell_queue';
-function _roiSaveStatus(){ /* The number itself updates immediately, the same way a calendar edit does. */ }
+/* Rule and floor plan saves waiting for the database. Shown at the top of the page; closing the tab warns. */
+var _roiSaves={pending:0, failed:false, at:null};
+function _roiSaveStarted(){ _roiSaves.pending++; _roiSaves.failed=false; _roiSaveStatus(); }
+function _roiSaveEnded(err){
+  _roiSaves.pending=Math.max(0,_roiSaves.pending-1);
+  if(err){ _roiSaves.failed=true; console.error('Venue ROI Rules save failed', err); }
+  else _roiSaves.at=new Date();
+  _roiSaveStatus();
+  if(err) alert('Your last Venue ROI Rules change was NOT saved. Please make the change again. If this keeps happening, refresh the page.');
+}
+function _roiSaveBusy(){ return _roiSaves.pending>0||Object.keys(window._roiCellPending||{}).length>0; }
+function _roiSaveStatus(){
+  var el=document.getElementById('roiSaveState');
+  if(!el) return;
+  var p=window._roiCellPending||{}, retry=Object.keys(p).some(function(k){ return p[k]&&p[k].tries>0; });
+  var txt='', cls='';
+  if(_roiSaves.failed){ txt='✕ Last change not saved'; cls=' bad'; }
+  else if(_roiSaveBusy()){
+    if(retry||window._fbOnline===false){ txt='Not saved yet, retrying. Keep this tab open.'; cls=' bad'; }
+    else txt='Saving…';
+  }else if(_roiSaves.at){ txt='✓ Saved '+_roiSaves.at.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}); cls=' ok'; }
+  el.textContent=txt;
+  el.className='roi-save-state'+cls;
+}
+window.addEventListener('beforeunload', function(e){
+  if(!_roiSaveBusy()) return;
+  e.preventDefault();
+  e.returnValue='';
+});
+/* A refused change goes back to the saved numbers, so the screen never shows something the database does not have. */
+function _roiRestoreSavedRules(){
+  if(!window._roiRulesBaseline) return;
+  VENUE_ROI_RULES=_roiClone(window._roiRulesBaseline);
+  window._roiAckRev=window._roiLocalRev||0;
+  if(typeof curView!=='undefined'&&curView==='roi-rules') renderRoiRulesPage();
+  if(typeof refreshAllRoiDerivedData==='function') refreshAllRoiDerivedData();
+}
 function _roiSaveCellQueue(){
   try{ sessionStorage.setItem(ROI_CELL_QUEUE_KEY, JSON.stringify(window._roiCellPending||{})); }catch(e){}
 }
@@ -346,10 +382,17 @@ function _roiFlushCell(path){
     if(err){
       cur.tries=(cur.tries||0)+1;
       _roiSaveCellQueue();
-      if(cur.tries<15) setTimeout(function(){ _roiFlushCell(path); }, Math.min(8000, 400*cur.tries));
+      if(cur.tries<6){ _roiSaveStatus(); setTimeout(function(){ _roiFlushCell(path); }, 400*cur.tries); return; }
+      delete window._roiCellPending[path];
+      _roiSaveCellQueue();
+      _roiRestoreSavedRules();
+      _roiSaves.pending++;
+      _roiSaveEnded(err);
       return;
     }
-    cur.acked=true;
+    _roiSaves.failed=false;
+    _roiSaves.at=new Date();
+    delete window._roiCellPending[path];
     /* Keep baseline in sync with confirmed cell edits so a subsequent structural save never reverts them. */
     try{
       if(window._roiRulesBaseline){
@@ -367,13 +410,17 @@ function _roiFlushCell(path){
       }
     }catch(eBaseSync){}
     _roiSaveCellQueue();
+    _roiSaveStatus();
   });
 }
 function _roiRememberCell(path, n){
   if(!window._roiCellPending) window._roiCellPending={};
-  window._roiCellPending[path]={v:n, t:Date.now(), tries:0, acked:false};
+  var old=window._roiCellPending[path];
+  window._roiCellPending[path]={v:n, t:Date.now(), tries:0, acked:false, _inflight:!!(old&&old._inflight)};
+  _roiSaves.failed=false;
   _roiSaveCellQueue();
   _roiFlushCell(path);
+  _roiSaveStatus();
 }
 function _roiReadPendingSlot(rules, parts){
   var rule=rules[parts[0]];
@@ -396,6 +443,8 @@ function _roiApplyPendingToRules(rules){
     if(parts.length<6){ delete pending[path]; return; }
     var got=_roiReadPendingSlot(rules, parts);
     if(!got.missing && (+got.value||0)===(+rec.v||0)){
+      /* This browser sees its own edit at once. Only the save callback proves the database has it. */
+      if(rec._inflight||rec.tries){ held=true; return; }
       delete pending[path];
       confirmed=true;
       return;
@@ -415,7 +464,7 @@ function _roiApplyPendingToRules(rules){
       }else slot[parts[5]]=rec.v;
       held=true;
     }
-    if(!rec._inflight && (!rec._pushedAt || now-rec._pushedAt>1500)){
+    if(!rec._inflight && !rec.tries && (!rec._pushedAt || now-rec._pushedAt>1500)){
       rec._pushedAt=now;
       _roiFlushCell(path);
     }
@@ -498,12 +547,16 @@ function _roiMergeSavedRules(server, local, baseline){
         if(_roiNum(lt[i]&&lt[i].fee)!==_roiNum(bt[i]&&bt[i].fee)) feeChanged=true;
       }
     }
+    function feeIndex(list, fee){
+      for(var x=0;x<list.length;x++) if(list[x]&&_roiNum(list[x].fee)===_roiNum(fee)) return x;
+      return -1;
+    }
+    /* Tiers are matched by DJ fee. Matching by position mixed up numbers after a tier was removed or moved. */
     function applyCells(targetTiers, serverTiers){
-      lt.forEach(function(localTier, ti){
-        if(!targetTiers[ti]) targetTiers[ti]=_roiClone(localTier);
-        var bTier=bt[ti]||{};
-        var sTier=(serverTiers&&serverTiers[ti])||{};
-        if(_roiNum(localTier.fee)!==_roiNum(bTier.fee)) targetTiers[ti].fee=_roiNum(localTier.fee);
+      targetTiers.forEach(function(target, ti){
+        var li=feeIndex(lt, target.fee), bi=feeIndex(bt, target.fee), si=feeIndex(serverTiers, target.fee);
+        if(li<0||bi<0||si<0) return;
+        var localTier=lt[li], bTier=bt[bi], sTier=serverTiers[si];
         ['High','Low'].forEach(function(season){
           var lSeason=localTier[season]||{};
           var bSeason=bTier[season]||{};
@@ -532,7 +585,7 @@ function _roiMergeSavedRules(server, local, baseline){
               var lv=(lDay.tables||{})[cat];
               var bv=(bDay.tables||{})[cat];
               var sv=(sDay.tables||{})[cat];
-              var cellPath=v+'/tiers/'+ti+'/'+season+'/'+day+'/tables/'+cat;
+              var cellPath=v+'/tiers/'+li+'/'+season+'/'+day+'/tables/'+cat;
               if(_roiLocalChange(lv, bv)){
                 /* A positive minimum cannot be replaced by a silent zero. A typed zero still saves. */
                 if(_roiNum(lv)===0 && _roiNum(sv)>0 && !_roiPendingCell(cellPath)) slot.tables[cat]=sv;
@@ -546,6 +599,11 @@ function _roiMergeSavedRules(server, local, baseline){
     if(feeChanged){
       var serverBefore=st;
       S.tiers=lt.map(function(t){ return _roiClone(t); });
+      serverBefore.forEach(function(t){
+        /* A tier a colleague added meanwhile stays. */
+        if(t&&feeIndex(bt, t.fee)<0&&feeIndex(lt, t.fee)<0) S.tiers.push(_roiClone(t));
+      });
+      S.tiers.sort(function(a,b){ return _roiNum(a.fee)-_roiNum(b.fee); });
       applyCells(S.tiers, serverBefore);
     }else{
       S.tiers=_roiTierList(S.tiers);
@@ -563,10 +621,26 @@ function _roiCommitRulesTree(rev){
   var local=_roiClone(VENUE_ROI_RULES);
   var baseline=_roiClone(window._roiRulesBaseline||{});
   var savedRev=rev||window._roiLocalRev||0;
+  _roiSaveStarted();
   window._fbRef.child('venueRoiRules').transaction(function(cur){
     return _roiMergeSavedRules(cur||{}, local, baseline);
-  }, function(err, committed){
-    if(!err && committed && (window._roiAckRev||0)<savedRev) window._roiAckRev=savedRev;
+  }, function(err, committed, snap){
+    if(err||!committed){
+      if(savedRev===(window._roiLocalRev||0)) _roiRestoreSavedRules();
+      _roiSaveEnded(err||new Error('Not committed'));
+      return;
+    }
+    if((window._roiAckRev||0)<savedRev) window._roiAckRev=savedRev;
+    /* Continue from what was really saved, including colleagues' changes merged in. */
+    var saved=snap&&snap.val();
+    if(saved){
+      window._roiRulesBaseline=_roiClone(saved);
+      if(savedRev===(window._roiLocalRev||0)){
+        VENUE_ROI_RULES=saved;
+        _roiApplyPendingToRules(VENUE_ROI_RULES);
+      }
+    }
+    _roiSaveEnded(null);
   }, false);
 }
 _roiLoadCellQueue();
@@ -583,7 +657,7 @@ function renderRoiRulesPage(){
   h+='<h2>Venue ROI Rules</h2>';
   h+='<p>BS Target, ROI Target, VIP table minimums, and forecast table counts for Calendar, Budget, Forecast, Accounting, and 3D View.</p>';
   h+='<p class="roi-page-hint">Nearest fee tier applies when a DJ fee falls between anchors. BS Target stays fixed; ROI Target recalculates when the fee does not match the tier anchor.</p>';
-  h+='</div></div>';
+  h+='</div><span id="roiSaveState" class="roi-save-state" role="status"></span></div>';
 
   h+='<div class="roi-subtabs">';
   h+='<button type="button" class="roi-subtab'+(_roiPageTab==='summary'?' on':'')+'" onclick="setRoiPageTab(\'summary\')"><span class="roi-subtab-ic">&#9638;</span> Summary</button>';
@@ -604,6 +678,7 @@ function renderRoiRulesPage(){
   }
 
   root.innerHTML=h;
+  _roiSaveStatus();
   if(_roiPageTab==='rules'){
     if(!_vrEditVenue||!VENUE_ROI_RULES[_vrEditVenue]){
       var keys=Object.keys(VENUE_ROI_RULES);

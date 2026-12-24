@@ -3541,3 +3541,7 @@ tr.vr-row-flash td{background:#fef08a !important;transition:background .6s ease}
 .acct-save-state{margin-left:12px;font-size:12px;font-weight:700;color:#64748b}
 .acct-save-state.ok{color:#15803d}
 .acct-save-state.bad{color:#b91c1c}
+.roi-page-hero{position:relative}
+.roi-save-state{position:absolute;top:18px;right:20px;font-size:12px;font-weight:700;color:#e2e8f0}
+.roi-save-state.ok{color:#86efac}
+.roi-save-state.bad{color:#fca5a5}
