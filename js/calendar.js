@@ -4501,6 +4501,87 @@ function prepareForecastFlashEmail(){
  *  opts: { to?: string[], cc?: string[] }
  *  Returns Promise<{ subject, weekNum, todayLabel, to, cc, htmlBody, results }>
  */
+function _buildYesterdayPerfFlashHtml(venues){
+  try{
+    var todayStr=(typeof miamiToday==='function')?miamiToday():new Date().toISOString().slice(0,10);
+    var dt=new Date(todayStr+'T12:00:00');
+    dt.setDate(dt.getDate()-1);
+    var yStr=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+    var yLabel=dt.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric',year:'numeric'});
+    var order=venues||['Casa Neos Beach Club','MILA Lounge','Casa Neos Lounge'];
+    var shows=(typeof SCHED!=='undefined'&&Array.isArray(SCHED)?SCHED:[]).filter(function(r){
+      return r&&r._s!=='empty'&&r.d===yStr&&order.indexOf(r.v||r.venue)>=0;
+    });
+    if(!shows.length) return '';
+    shows.sort(function(a,b){ return order.indexOf(a.v||a.venue)-order.indexOf(b.v||b.venue); });
+    var fmt$=function(n){ return '$'+Math.round(+n||0).toLocaleString('en-US'); };
+    var esc=function(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); };
+    var beatCount=0, evalCount=0, totFee=0, totAct=0, totTgt=0;
+    var rowsHtml='';
+    shows.forEach(function(r){
+      var vn=r.v||r.venue||'';
+      var dj=r.dj||'TBD';
+      var fee=Number(r.fee!=null?r.fee:r.cost)||0;
+      var act=(r.bsActual!=null&&isFinite(+r.bsActual))?+r.bsActual:((r.bs_a!=null&&isFinite(+r.bs_a))?+r.bs_a:0);
+      var tgt=Number(r.bs_m!=null?r.bs_m:r.bsTarget)||0;
+      var diff=act-tgt;
+      var roi=fee>0?(act/fee):0;
+      var roiTgt=Number(r.t!=null?r.t:r.roi_t)||(fee>0&&tgt>0?tgt/fee:0);
+      var beat=tgt>0?(act>=tgt):(roiTgt>0?(roi>=roiTgt):null);
+      if(beat!==null){ evalCount++; if(beat) beatCount++; }
+      totFee+=fee; totAct+=act; totTgt+=tgt;
+      var badge=beat===true
+        ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#dcfce7;color:#15803d;font-weight:800;font-size:11px">BEAT</span>'
+        : (beat===false
+          ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-weight:800;font-size:11px">MISSED</span>'
+          : '<span style="color:#8e8e93;font-size:11px">&mdash;</span>');
+      var varCol=diff>=0?'#15803d':'#b91c1c';
+      rowsHtml+='<tr style="border-top:1px solid #e5e5ea">'
+        +'<td style="padding:7px 10px;font-weight:700;color:#1c1c1e">'+esc(vn)+'</td>'
+        +'<td style="padding:7px 10px;font-weight:700;color:#1c1c1e">'+esc(dj)+'</td>'
+        +'<td style="padding:7px 10px;text-align:right;color:#48484a">'+fmt$(fee)+'</td>'
+        +'<td style="padding:7px 10px;text-align:right;font-weight:800;color:#0f172a">'+fmt$(act)+'</td>'
+        +'<td style="padding:7px 10px;text-align:right;color:#48484a">'+(tgt>0?fmt$(tgt):'&mdash;')+'</td>'
+        +'<td style="padding:7px 10px;text-align:right;font-weight:700;color:'+varCol+'">'+(tgt>0?((diff>=0?'+':'-')+fmt$(Math.abs(diff))):'&mdash;')+'</td>'
+        +'<td style="padding:7px 10px;text-align:right;font-weight:700">'+(fee>0?roi.toFixed(1)+'x':'&mdash;')+'</td>'
+        +'<td style="padding:7px 10px;text-align:right;color:#48484a">'+(roiTgt>0?roiTgt.toFixed(1)+'x':'&mdash;')+'</td>'
+        +'<td style="padding:7px 10px;text-align:center">'+badge+'</td>'
+        +'</tr>';
+    });
+    var totDiff=totAct-totTgt;
+    var totVarCol=totDiff>=0?'#15803d':'#b91c1c';
+    var summaryPill=evalCount>0
+      ? ' <span style="display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:#0f172a;color:#fff;font-size:11px;font-weight:800">'+beatCount+' / '+evalCount+' BEAT TARGET</span>'
+      : '';
+    return '<div style="margin:14px 0 18px;border:1px solid #d1d5db;border-radius:10px;overflow:hidden">'
+      +'<div style="background:#f8fafc;padding:10px 12px;border-bottom:1px solid #e5e5ea;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#0f172a">'
+      +'Previous Day Performance Flash &mdash; '+esc(yLabel)+summaryPill
+      +'</div>'
+      +'<table style="width:100%;border-collapse:collapse;font-size:12px">'
+      +'<thead><tr style="background:#f1f5f9;color:#475569;font-size:11px;text-transform:uppercase">'
+      +'<th style="padding:7px 10px;text-align:left">Location</th>'
+      +'<th style="padding:7px 10px;text-align:left">Artist</th>'
+      +'<th style="padding:7px 10px;text-align:right">DJ Fee</th>'
+      +'<th style="padding:7px 10px;text-align:right">BS Actual</th>'
+      +'<th style="padding:7px 10px;text-align:right">BS Target</th>'
+      +'<th style="padding:7px 10px;text-align:right">Variance</th>'
+      +'<th style="padding:7px 10px;text-align:right">ROI</th>'
+      +'<th style="padding:7px 10px;text-align:right">Target ROI</th>'
+      +'<th style="padding:7px 10px;text-align:center">Result</th>'
+      +'</tr></thead>'
+      +'<tbody>'+rowsHtml
+      +'<tr style="border-top:2px solid #cbd5e1;background:#f8fafc;font-weight:800">'
+      +'<td style="padding:8px 10px" colspan="2">Total ('+shows.length+' performance'+(shows.length===1?'':'s')+')</td>'
+      +'<td style="padding:8px 10px;text-align:right">'+fmt$(totFee)+'</td>'
+      +'<td style="padding:8px 10px;text-align:right">'+fmt$(totAct)+'</td>'
+      +'<td style="padding:8px 10px;text-align:right">'+(totTgt>0?fmt$(totTgt):'&mdash;')+'</td>'
+      +'<td style="padding:8px 10px;text-align:right;color:'+totVarCol+'">'+(totTgt>0?((totDiff>=0?'+':'-')+fmt$(Math.abs(totDiff))):'&mdash;')+'</td>'
+      +'<td style="padding:8px 10px;text-align:right">'+(totFee>0?(totAct/totFee).toFixed(1)+'x':'&mdash;')+'</td>'
+      +'<td style="padding:8px 10px;text-align:right">'+(totFee>0&&totTgt>0?(totTgt/totFee).toFixed(1)+'x':'&mdash;')+'</td>'
+      +'<td style="padding:8px 10px;text-align:center"></td>'
+      +'</tr></tbody></table></div>';
+  }catch(e){ return ''; }
+}
 function _buildForecastFlashEmailPack(opts){
   opts=opts||{};
   var pm=(opts.mode==='pm');
@@ -4619,6 +4700,7 @@ function _buildForecastFlashEmailPack(opts){
         html+='<p style="margin-top:18px;font-size:12px;color:#8e8e93">PDF attached. The morning forecast (Actual vs Target, Details, Pick up pace) goes out at 9 AM.</p>';
       } else {
         html+='<p>Please find below our booking performance as of <b>'+todayLabel+'</b>.</p>';
+        html+=_buildYesterdayPerfFlashHtml(venues);
         results.forEach(function(r){
           html+='<div style="margin:18px 0 8px;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#48484a">'+r.venue+'</div>';
           html+='<img src="cid:'+r.cid+'" alt="'+r.venue+' booking performance" style="max-width:100%;border:1px solid #e5e5ea;border-radius:8px;display:block"/>';
